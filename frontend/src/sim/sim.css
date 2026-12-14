@@ -517,3 +517,17 @@
 .bnd--cut { text-decoration: underline wavy #dc2626; text-underline-offset: 3px; }
 .devmodal__legend .bnd { padding: 1px 6px; font-size: .74rem; }
 .devmodal__legend .bnd--gap { border: 1px dashed #cbd3df; }
+
+/* clarity pass: folds and visible term definitions */
+.sim .dev .dev__fold { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.sim .dev .dev__fold > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 8px 12px; cursor: pointer; list-style: none; }
+.sim .dev .dev__fold > summary::-webkit-details-marker { display: none; }
+.sim .dev .dev__fold > summary::before { content: "▸"; color: var(--accent); transition: transform .15s; }
+.sim .dev .dev__fold[open] > summary::before { transform: rotate(90deg); }
+.sim .dev .dev__fold > summary b { font: 600 .8rem var(--font-sans); color: var(--text); }
+.sim .dev .dev__fold > summary span { font: 400 .74rem var(--font-sans); color: var(--muted); }
+.sim .dev .dev__fold[open] > summary { border-bottom: 1px solid var(--line); }
+.sim .dev .dev__fold > :not(summary) { margin-left: 12px; margin-right: 12px; }
+.sim .dev .dev__fold > :last-child { margin-bottom: 10px; }
+.sim .dev .dev__fold > .dev__group:first-of-type > h3 { display: none; }
+.sim .dev .dev__terms { margin: 6px 0 0; padding-left: 16px; display: grid; gap: 2px; font: 400 .74rem/1.45 var(--font-sans); color: var(--muted); }

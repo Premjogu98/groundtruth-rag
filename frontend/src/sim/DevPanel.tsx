@@ -44,13 +44,22 @@ export function DevPanel(p: Props) {
       case 1: return <TextStats doc={p.doc} settings={p.settings} />;
       case 2: return <><ChunkStats doc={p.doc} /><Boundaries doc={p.doc} /><ChunkControls {...p} rechunk /></>;
       case 3: return <EmbedInfo {...p} />;
-      case 4: return <><StoreInfo dims={p.settings.dims} /><QuickEval doc={p.doc} settings={p.settings} /></>;
-      case 5: return <><RetrievalControls {...p} /><Techniques {...p} /></>;
+      case 4: return <><StoreInfo dims={p.settings.dims} />
+        <Fold id="qe4" title="Measure retrieval quality" desc="Score how often search finds the right chunk"><QuickEval doc={p.doc} settings={p.settings} /></Fold></>;
+      case 5: return <><RetrievalControls {...p} />
+        <Fold id="tech5" title="More techniques" desc="HyDE, query rewriting, MMR, document filter, RAG off"><Techniques {...p} /></Fold></>;
       case 6: return <><Transform answer={p.answer} /><div className="dev__group"><h3>Query embedding</h3><DimsControl {...p} /></div><Techniques {...p} only="query" /><Rerun {...p} /></>;
-      case 7: return <><HitTable answer={p.answer} /><RetrievalControls {...p} compact /><Techniques {...p} only="search" /><Rerun {...p} /><ABCompare answer={p.answer} settings={p.settings} onAdopt={p.onApply} /><QuickEval doc={p.doc} settings={p.settings} /></>;
+      case 7: return <><HitTable answer={p.answer} />
+        <Fold id="tune7" title="Change the search and re-run" desc="Strategy, top-k, minimum score, rerank, MMR, filter"><RetrievalControls {...p} compact /><Techniques {...p} only="search" /><Rerun {...p} /></Fold>
+        <Fold id="ab7" title="A/B: compare two settings" desc="Same question, second settings, side by side"><ABCompare answer={p.answer} settings={p.settings} onAdopt={p.onApply} /></Fold>
+        <Fold id="qe7" title="Measure retrieval quality" desc="hit@1, hit@k and MRR on test questions"><QuickEval doc={p.doc} settings={p.settings} /></Fold></>;
       case 8: return <><Budget answer={p.answer} /><PromptEditor {...p} /><Rerun {...p} /></>;
-      case 9: return <><GenerationControls {...p} /><Rerun {...p} /><Waterfall doc={p.doc} answer={p.answer} /></>;
-      case 10: return <><Grounding answer={p.answer} /><Waterfall doc={p.doc} answer={p.answer} /><History onApply={p.onApply} /><ExportRun {...p} /></>;
+      case 9: return <><GenerationControls {...p} /><Rerun {...p} />
+        <Fold id="time9" title="Where the time went" desc="Milliseconds per stage"><Waterfall doc={p.doc} answer={p.answer} /></Fold></>;
+      case 10: return <><Grounding answer={p.answer} />
+        <Fold id="time10" title="Where the time went" desc="Milliseconds per stage"><Waterfall doc={p.doc} answer={p.answer} /></Fold>
+        <Fold id="hist10" title="Run history" desc="Your last 25 runs; re-apply any of them"><History onApply={p.onApply} /></Fold>
+        <Fold id="exp10" title="Reproduce this run" desc="cURL command and a JSON download"><ExportRun {...p} /></Fold></>;
       default: return null;
     }
   })();
@@ -81,6 +90,48 @@ export function DevPanel(p: Props) {
 }
 
 /* ---------------------------------------------------------------- building blocks */
+
+const FOLDS = "groundtruth-rag:dev-folds";
+
+/** A closed-by-default section, so each step shows its main data first. Remembers what you opened. */
+function Fold({ id, title, desc, children }: { id: string; title: string; desc: string; children: ReactNode }) {
+  const saved = (() => {
+    try {
+      return JSON.parse(localStorage.getItem(FOLDS) ?? "{}");
+    } catch {
+      return {};
+    }
+  })();
+  return (
+    <details
+      className="dev__fold"
+      open={saved[id] ?? saved["*"] ?? false}
+      onToggle={(e) => localStorage.setItem(FOLDS, JSON.stringify({ ...saved, [id]: (e.target as HTMLDetailsElement).open }))}
+    >
+      <summary><b>{title}</b><span>{desc}</span></summary>
+      {children}
+    </details>
+  );
+}
+
+/** Plain-English one-liners for the terms the panels use. Shown under the block, not hidden in tooltips. */
+const TERMS: Record<string, string> = {
+  cosine: "Cosine: how close the chunk's meaning is to the question, from 0 to 1. The minimum score filter uses this.",
+  vrank: "Vec: the chunk's position in the meaning (vector) ranking.",
+  krank: "KW: its position in the keyword ranking.",
+  bm25: "BM25: the keyword score. Higher when the chunk contains more of the question's words, especially rare ones.",
+  rrf: "RRF: Reciprocal Rank Fusion. Hybrid adds 1/(60 + rank) from each list, so chunks ranked well by both rise to the top.",
+  rerank: "Rerank: a second model reads the question and chunk together and re-scores them. Slower, but more accurate order.",
+  used: "Used: ✓ means its cosine is at least the minimum score, so it went into the prompt. In hybrid search a chunk can rank high on keywords alone and still be dropped (✗) for a low cosine.",
+};
+
+function Terms({ keys }: { keys: string[] }) {
+  return (
+    <ul className="dev__terms">
+      {keys.filter((k) => TERMS[k]).map((k) => <li key={k}>{TERMS[k]}</li>)}
+    </ul>
+  );
+}
 
 function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
@@ -262,6 +313,10 @@ function StoreInfo({ dims }: { dims: number }) {
         ["Search dims", dims === 768 ? "768 (indexed)" : `${dims} (full scan)`],
       ]} />
       <p className="dev__mono">SELECT … , 1 - (embedding {"<=>"} $query) AS score FROM chunks ORDER BY embedding {"<=>"} $query LIMIT k;</p>
+      <p className="dev__note">
+        <b>HNSW</b> is a graph index: it hops between neighbouring vectors to find the closest ones without comparing every chunk.
+        <b> {"<=>"}</b> is pgvector's cosine distance; 1 minus it is the similarity score shown at step 8.
+      </p>
     </div>
   );
 }
@@ -269,9 +324,9 @@ function StoreInfo({ dims }: { dims: number }) {
 /* ---------------------------------------------------------------- retrieval */
 
 const STRATS: { v: Strategy; label: string; tip: string }[] = [
-  { v: "vector", label: "Vector", tip: "Embeddings: finds meaning and paraphrases" },
-  { v: "keyword", label: "Keyword", tip: "BM25: finds exact words and codes" },
-  { v: "hybrid", label: "Hybrid", tip: "Both, merged with Reciprocal Rank Fusion" },
+  { v: "vector", label: "Vector", tip: "Vector: compares meaning, so it finds paraphrases, but can miss exact codes and names." },
+  { v: "keyword", label: "Keyword", tip: "Keyword (BM25): matches the question's words exactly, so it finds codes and names, but misses synonyms." },
+  { v: "hybrid", label: "Hybrid", tip: "Hybrid: runs both and merges the two rankings (Reciprocal Rank Fusion). The default." },
 ];
 
 function RetrievalControls(p: Props & { compact?: boolean }) {
@@ -279,7 +334,8 @@ function RetrievalControls(p: Props & { compact?: boolean }) {
   return (
     <div className="dev__group">
       <h3>Retrieval{changed(s, ["strategy", "topK", "minScore", "rerank", "dims"]) && <em> · customised</em>}</h3>
-      <Seg<Strategy> label="Search strategy" value={s.strategy} options={STRATS} onChange={(v) => onChange({ strategy: v })} />
+      <Seg<Strategy> label="Search strategy" value={s.strategy} options={STRATS} onChange={(v) => onChange({ strategy: v })}
+        hint={STRATS.find((x) => x.v === s.strategy)?.tip} />
       <Slider label="Top-k" value={s.topK} min={1} max={10} step={1} onChange={(v) => onChange({ topK: v })} hint="How many chunks the search returns." />
       <Slider label="Minimum score" value={s.minScore} min={0} max={0.9} step={0.05} fmt={(v) => v.toFixed(2)} onChange={(v) => onChange({ minScore: v })}
         hint="Chunks below this cosine similarity are dropped before the prompt. 0 keeps everything." />
@@ -341,6 +397,7 @@ function HitTable({ answer }: { answer?: SimAnswer }) {
           </tbody>
         </table>
       </div>
+      <Terms keys={[...cols.map((c) => c.key), "used"]} />
     </div>
   );
 }

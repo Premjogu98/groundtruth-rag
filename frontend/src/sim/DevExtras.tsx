@@ -187,7 +187,7 @@ export function Budget({ answer }: { answer?: SimAnswer }) {
         ))}
       </div>
       <p className={`dev__note${est > limit ? " dev__warn" : ""}`}>
-        ≈ {est.toLocaleString()} of {limit.toLocaleString()} prompt tokens ({window.toLocaleString()}-token window, {(window - limit).toLocaleString()} kept for the answer).
+        A token is a word piece, about 4 characters. ≈ {est.toLocaleString()} of {limit.toLocaleString()} prompt tokens ({window.toLocaleString()}-token window, {(window - limit).toLocaleString()} kept for the answer).
         {read != null && <> The model actually read <b>{read.toLocaleString()}</b>.</>}
         {cut && <> <b>The prompt was cut:</b> it didn't fit, so Ollama silently kept only about half the window. Part of the rules or chunks never reached the model.</>}
       </p>
@@ -486,6 +486,7 @@ export function QuickEval({ doc, settings }: { doc?: SimDoc; settings: SimSettin
         </details>
       )}
       {scores.length > 0 && (
+        <>
         <div className="dev__tablewrap">
           <table className="dev__table qe">
             <thead><tr><th>Settings</th><th title="Right chunk ranked first">hit@1</th><th title="Right chunk in the top k">hit@k</th><th title="Mean reciprocal rank">MRR</th></tr></thead>
@@ -496,6 +497,12 @@ export function QuickEval({ doc, settings }: { doc?: SimDoc; settings: SimSettin
             </tbody>
           </table>
         </div>
+        <ul className="dev__terms">
+          <li>hit@1: share of questions whose right chunk came first.</li>
+          <li>hit@k: share whose right chunk was anywhere in the top {settings.topK} (what the model gets to read).</li>
+          <li>MRR: mean reciprocal rank. 1.00 means always first, 0.50 means usually second; higher is better.</li>
+        </ul>
+        </>
       )}
     </div>
   );

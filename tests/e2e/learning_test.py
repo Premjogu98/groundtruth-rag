@@ -56,7 +56,7 @@ with sync_playwright() as p:
     page.on("request", on_request)
     expect.set_options(timeout=120_000)
     page.goto(URL)
-    page.evaluate("localStorage.clear()")
+    page.evaluate("localStorage.clear(); localStorage.setItem('groundtruth-rag:dev-folds', JSON.stringify({'*': true}))")  # open every folded section
     page.reload()
     page.get_by_role("group", name="Learning mode").get_by_role("button", name="Advanced").click()
 

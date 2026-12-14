@@ -67,13 +67,13 @@ const STEPS: Step[] = [
     phase: 1, name: "Chunk",
     title: "The text is cut into bite-size chunks",
     story: <>A whole document is too much to search at once, so it is cut into small pieces called <b>chunks</b>. Later, the system only needs to find the few pieces that matter for a question.</>,
-    hood: <><code>rag/chunker.py</code> uses a sliding window: up to 800 characters per chunk, with 150 characters shared between neighbours so no fact is cut in half. It snaps to paragraph and sentence boundaries where it can.</>,
+    hood: <><code>rag/chunker.py</code> uses a sliding window: up to 800 characters per chunk, with 150 characters shared between neighbours (the <b>overlap</b>) so a fact near a cut still appears whole in one chunk. It snaps to paragraph and sentence boundaries where it can. Too small and facts get split; too big and each chunk mixes topics. In Advanced mode you can try fixed and sentence chunking and see every boundary.</>,
   },
   {
     phase: 1, name: "Embed",
     title: "Each chunk becomes a list of numbers",
     story: <>Computers compare numbers, not words. The <b>embedding model</b> reads each chunk and turns it into a long list of numbers, a kind of <b>meaning fingerprint</b>. Chunks about similar things get similar fingerprints. The bars on each card are the real first 12 numbers.</>,
-    hood: <><code>nomic-embed-text</code> runs locally in Ollama on your GPU and outputs 768 numbers per chunk. Chunks are sent in batches of 32.</>,
+    hood: <><code>nomic-embed-text</code> runs locally in Ollama on your GPU and outputs 768 numbers per chunk (its <b>dimensions</b>). Chunks are sent in batches of 32. This model puts the most important information first, so search can use only the first 256 numbers for a smaller, slightly less precise index (Advanced mode).</>,
   },
   {
     phase: 1, name: "Store",
@@ -85,7 +85,7 @@ const STEPS: Step[] = [
     phase: 2, name: "Ask",
     title: "Someone asks a question",
     story: <>The library is ready. Type a question the way any person would, or pick one. Try one the document <b>can't</b> answer too, and see what an honest system does.</>,
-    hood: <>From here on, everything happens every time someone asks something. The document is never processed again.</>,
+    hood: <>From here on, everything happens every time someone asks something. The document is never processed again. Advanced mode can first let the LLM <b>rewrite</b> the question into a search query, or write a made-up answer to search with (<b>HyDE</b>).</>,
   },
   {
     phase: 2, name: "Embed Q",
@@ -96,14 +96,14 @@ const STEPS: Step[] = [
   {
     phase: 2, name: "Search",
     title: "Find the closest chunks",
-    story: <>The question lands in the library as a glowing point. The database finds the <b>top-k closest</b> chunks ({TOP_K} by default). Gold lines go to chunks close enough to use; grey lines go to chunks below the minimum score, which are dropped.</>,
-    hood: <>Closeness is cosine similarity (1.0 = same direction). pgvector computes it with the <code>&lt;=&gt;</code> operator. Chunks under the minimum score ({MIN_SCORE} by default) never reach the model. The Ask tab also offers keyword (BM25), hybrid and reranked search.</>,
+    story: <>The question lands in the library as a glowing point. With the default <b>hybrid</b> search, two searches run: one by <b>meaning</b> (the closest fingerprints) and one by <b>exact words</b>, which catches codes and names that meaning-search misses. Their rankings are merged, and the best <b>{TOP_K}</b> chunks are picked. Gold lines go to chunks good enough to use; grey lines go to chunks below the minimum score, which are dropped.</>,
+    hood: <>This is <b>hybrid search</b>, the default. Meaning: cosine similarity in pgvector (1.0 = same direction). Words: BM25, which rewards chunks containing the question's rarer words. The two rankings are merged with Reciprocal Rank Fusion. Chunks with cosine under {MIN_SCORE} never reach the model. Advanced mode adds a reranker, MMR (fewer near-duplicate chunks), a document filter, A/B comparison and a score for how often search finds the right chunk.</>,
   },
   {
     phase: 2, name: "Augment",
     title: "Build the prompt: rules + chunks + question",
     story: <>The chosen chunks are pasted into a note for the AI, together with the question and a few rules: <b>answer only from these pieces</b>, cite them, and say <b>"I don't know"</b> if the answer isn't there. This is the "Augmented" in RAG.</>,
-    hood: <>The panel on the right shows the exact messages sent to the model (<code>rag/prompt.py</code>). The model's own memory is not trusted for facts.</>,
+    hood: <>The data below shows the exact messages sent to the model (<code>rag/prompt.py</code>). The model's own memory is not trusted for facts. The model can only read a limited amount at once (its <b>context window</b>, 8,192 tokens here), so more chunks are not always better: Advanced mode shows how full the window is.</>,
   },
   {
     phase: 2, name: "Generate",
@@ -115,7 +115,7 @@ const STEPS: Step[] = [
     phase: 2, name: "Answer",
     title: "The answer comes back, with sources",
     story: <>You get an answer plus the numbers of the chunks it came from, so you can check it yourself. If nothing relevant was found, an honest system says so instead of making something up.</>,
-    hood: <>Citations are what make RAG trustworthy. If an answer is wrong, the steps above show where it failed: a missed chunk in Search, or a model that ignored its rules in Generate.</>,
+    hood: <>Citations are what make RAG trustworthy. If an answer is wrong, the steps above show where it failed: a missed chunk in Search, or a model that ignored its rules in Generate. Advanced mode checks each sentence against the chunk it cites, and its Failure lab breaks the pipeline on purpose so you can see each kind of failure.</>,
   },
 ];
 
