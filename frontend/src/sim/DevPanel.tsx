@@ -14,7 +14,8 @@ interface Props {
   step: number;
   settings: SimSettings;
   onChange: (p: Partial<SimSettings>) => void;
-  onReset: () => void;
+  /** resets the settings; returns a message describing what was done */
+  onReset: () => string;
   doc?: SimDoc;
   answer?: SimAnswer;
   config?: AppConfig;
@@ -24,15 +25,23 @@ interface Props {
 
 export function DevPanel(p: Props) {
   const { step } = p;
+  const [flash, setFlash] = useState("");
+  useEffect(() => {
+    if (!flash) return;
+    const t = setTimeout(() => setFlash(""), 4000);
+    return () => clearTimeout(t);
+  }, [flash]);
+  const isDefault = JSON.stringify(p.settings) === JSON.stringify(DEFAULTS);
+  const busy = !!(p.doc?.running || p.answer?.running);
   const body = (() => {
     switch (step) {
       case 0: return <ChunkControls {...p} note="Applies to the next file or sample you load." />;
-      case 1: return <TextStats doc={p.doc} />;
+      case 1: return <TextStats doc={p.doc} settings={p.settings} />;
       case 2: return <><ChunkStats doc={p.doc} /><ChunkControls {...p} rechunk /></>;
       case 3: return <EmbedInfo {...p} />;
-      case 4: return <StoreInfo doc={p.doc} dims={p.settings.dims} />;
+      case 4: return <StoreInfo dims={p.settings.dims} />;
       case 5: return <RetrievalControls {...p} />;
-      case 6: return <><QueryInfo answer={p.answer} /><DimsControl {...p} /><Rerun {...p} /></>;
+      case 6: return <div className="dev__group"><h3>Query embedding</h3><DimsControl {...p} /><Rerun {...p} /></div>;
       case 7: return <><HitTable answer={p.answer} /><RetrievalControls {...p} compact /><Rerun {...p} /></>;
       case 8: return <><PromptEditor {...p} /><Rerun {...p} /></>;
       case 9: return <><GenerationControls {...p} /><Rerun {...p} /></>;
@@ -45,10 +54,17 @@ export function DevPanel(p: Props) {
       <header className="dev__head">
         <span className="dev__badge">Advanced</span>
         <span>Developer controls</span>
-        <button type="button" className="dev__link" onClick={p.onReset} title="Put every setting back to its default">
-          Reset all
+        <button
+          type="button"
+          className="dev__link"
+          disabled={isDefault || busy}
+          onClick={() => setFlash(p.onReset())}
+          title={busy ? "Wait for the current run to finish" : isDefault ? "Every setting is already at its default" : "Put every setting back to its default and redo this step's result with them"}
+        >
+          {isDefault ? "All defaults" : "Reset all"}
         </button>
       </header>
+      {flash && <p className="dev__flash" role="status">✓ {flash}</p>}
       {body}
     </section>
   );
@@ -137,21 +153,28 @@ function ChunkControls({ settings: s, onChange, doc, onRechunk, rechunk, note }:
   );
 }
 
-function TextStats({ doc }: { doc?: SimDoc }) {
+function TextStats({ doc, settings: s }: { doc?: SimDoc; settings: SimSettings }) {
   const t = doc?.text ?? "";
-  const words = useMemo(() => (t.match(/\S+/g) ?? []).length, [t]);
-  const lines = useMemo(() => t.split("\n").length, [t]);
+  const { lines, paras, longest } = useMemo(() => {
+    const ps = t.split(/\n\s*\n/).filter((x) => x.trim());
+    return { lines: t.split("\n").length, paras: ps.length, longest: Math.max(0, ...ps.map((x) => x.length)) };
+  }, [t]);
+  const chars = doc?.chars ?? 0;
+  const est = chars <= s.chunkSize ? 1 : Math.ceil((chars - s.overlap) / (s.chunkSize - s.overlap));
   return (
     <div className="dev__group">
-      <h3>Parsed text</h3>
+      <h3>Structure</h3>
       <Stats items={[
-        ["Characters", (doc?.chars ?? 0).toLocaleString()],
-        ["Words", words.toLocaleString()],
         ["Lines", lines.toLocaleString()],
-        ["≈ Tokens", Math.round((doc?.chars ?? 0) / 4).toLocaleString()],
-        ["Parse time", `${doc?.ms.parse ?? "–"} ms`],
+        ["Paragraphs", paras.toLocaleString()],
+        ["Longest paragraph", `${longest.toLocaleString()} chars`],
+        ["Chunks at current settings", `≈ ${est.toLocaleString()}`],
       ]} />
-      <p className="dev__note">Tokens are estimated at 4 characters each. A model's context window is counted in tokens, which is why whole documents are split into chunks.</p>
+      <p className="dev__note">
+        {longest > s.chunkSize
+          ? `The longest paragraph is bigger than the chunk size (${s.chunkSize}), so it will be split mid-paragraph.`
+          : `Every paragraph fits in one chunk of ${s.chunkSize} characters.`}
+      </p>
     </div>
   );
 }
@@ -169,10 +192,10 @@ function ChunkStats({ doc }: { doc?: SimDoc }) {
     <div className="dev__group">
       <h3>This document's chunks</h3>
       <Stats items={[
-        ["Chunks", sizes.length.toLocaleString()],
         ["Mode", doc?.chunkMode ?? "smart"],
         ["Size / overlap", `${doc?.chunkSize} / ${doc?.overlap}`],
         ["Min · avg · max", `${min} · ${avg} · ${max}`],
+        ["Chunks", sizes.length.toLocaleString()],
       ]} />
       <div className="dev__hist" aria-label="Chunk size distribution">
         {hist.map((n, i) => (
@@ -198,31 +221,34 @@ function DimsControl({ settings: s, onChange }: Props) {
   );
 }
 
+const kb = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${(bytes / 1024).toFixed(1)} KB`);
+
 function EmbedInfo(p: Props) {
-  const v = p.doc?.embed?.samples?.[0] ?? [];
+  const dims = p.doc?.embed?.dims ?? 768;
+  const n = p.doc?.chunks.length ?? 0;
+  const per = dims * 4 + 8; // pgvector: 4-byte floats + an 8-byte header
+  const ms = p.doc?.ms.embed;
   return (
     <div className="dev__group">
-      <h3>Embeddings</h3>
+      <h3>Storage and speed</h3>
       <Stats items={[
-        ["Model", p.doc?.embed?.model ?? p.config?.embed_model ?? "–"],
-        ["Dimensions", p.doc?.embed?.dims ?? 768],
-        ["Vectors", (p.doc?.chunks.length ?? 0).toLocaleString()],
-        ["Embed time", `${p.doc?.ms.embed ?? "–"} ms`],
+        ["Per vector", `${per.toLocaleString()} bytes`],
+        ["This document", kb(per * n)],
+        ["At 256 dims", `${kb((256 * 4 + 8) * n)} (−${Math.round((1 - 256 / dims) * 100)}%)`],
+        ["Embedding speed", ms && n ? `${Math.round((n / ms) * 1000)} chunks/s` : "–"],
       ]} />
-      {v.length > 0 && <p className="dev__mono">chunk #0 → [{v.map((x) => x.toFixed(3)).join(", ")}, … {(p.doc?.embed?.dims ?? 768) - v.length} more]</p>}
       <DimsControl {...p} />
     </div>
   );
 }
 
-function StoreInfo({ doc, dims }: { doc?: SimDoc; dims: number }) {
+function StoreInfo({ dims }: { dims: number }) {
   return (
     <div className="dev__group">
       <h3>Vector database</h3>
       <Stats items={[
         ["Engine", "PostgreSQL + pgvector"],
         ["Index", "HNSW, cosine distance"],
-        ["Rows in DB", (doc?.points.length ?? 0).toLocaleString()],
         ["Search dims", dims === 768 ? "768 (indexed)" : `${dims} (full scan)`],
       ]} />
       <p className="dev__mono">SELECT … , 1 - (embedding {"<=>"} $query) AS score FROM chunks ORDER BY embedding {"<=>"} $query LIMIT k;</p>
@@ -256,41 +282,50 @@ function RetrievalControls(p: Props & { compact?: boolean }) {
   );
 }
 
-function QueryInfo({ answer }: { answer?: SimAnswer }) {
-  if (!answer?.embed) return null;
-  return (
-    <div className="dev__group">
-      <h3>Query vector</h3>
-      <Stats items={[["Embedded text", <code key="t">{answer.embed.text}</code>], ["Search dims", answer.embed.dims], ["Embed time", `${answer.ms.embed ?? "–"} ms`]]} />
-      <p className="dev__mono">[{answer.embed.sample.map((x) => x.toFixed(3)).join(", ")}, …]</p>
-    </div>
-  );
-}
-
 function HitTable({ answer }: { answer?: SimAnswer }) {
   const hits = answer?.hits ?? [];
   if (!hits.length) return null;
   const num = (v?: number | null, d = 3) => (v == null ? "–" : v.toFixed(d));
+  const has = (k: keyof (typeof hits)[number]) => hits.some((h) => h[k] != null);
+  // only the columns this search produced: BM25 for keyword/hybrid, RRF for hybrid, rerank when on
+  const cols: { key: string; label: string; tip: string; cell: (h: (typeof hits)[number]) => ReactNode }[] = [
+    { key: "cosine", label: "Cosine", tip: "Cosine similarity to the question (the min-score filter uses this)", cell: (h) => num(h.score) },
+    ...(has("vector_rank") && has("keyword_rank")
+      ? [{ key: "vrank", label: "Vec", tip: "Position in the vector ranking", cell: (h: (typeof hits)[number]) => h.vector_rank ?? "–" }]
+      : []),
+    ...(has("keyword_rank")
+      ? [
+          { key: "krank", label: "KW", tip: "Position in the keyword (BM25) ranking", cell: (h: (typeof hits)[number]) => h.keyword_rank ?? "–" },
+          { key: "bm25", label: "BM25", tip: "Keyword score", cell: (h: (typeof hits)[number]) => num(h.keyword_score, 2) },
+        ]
+      : []),
+    ...(has("fused_score") ? [{ key: "rrf", label: "RRF", tip: "Reciprocal Rank Fusion score (hybrid)", cell: (h: (typeof hits)[number]) => num(h.fused_score, 4) }] : []),
+    ...(has("rerank_score") ? [{ key: "rerank", label: "Rerank", tip: "Cross-encoder score", cell: (h: (typeof hits)[number]) => num(h.rerank_score, 2) }] : []),
+  ];
+  const short = (name: string) => {
+    const n = name.replace(/\.(md|txt|pdf)$/i, "");
+    return n.length > 12 ? n.slice(0, 11) + "…" : n;
+  };
   return (
     <div className="dev__group">
       <h3>Ranking details{answer?.timings && <em> · {Object.entries(answer.timings).map(([k, v]) => `${k.replace("_ms", "")} ${v} ms`).join(" · ")}</em>}</h3>
       <div className="dev__tablewrap">
         <table className="dev__table">
           <thead>
-            <tr><th>#</th><th>Chunk</th><th>Cosine</th><th>Vec rank</th><th>KW rank</th><th>BM25</th><th>RRF</th><th>Rerank</th><th>Used</th></tr>
+            <tr>
+              <th>#</th>
+              <th>Chunk</th>
+              {cols.map((c) => <th key={c.key} title={c.tip}>{c.label}</th>)}
+              <th title="Sent to the model (scored at least the minimum)">Used</th>
+            </tr>
           </thead>
           <tbody>
             {hits.map((h) => (
               <tr key={h.id} className={h.kept ? "" : "is-dropped"}>
                 <td>{h.rank}</td>
-                <td title={h.content.slice(0, 200)}>{h.document.length > 18 ? h.document.slice(0, 16) + "…" : h.document} #{h.chunk_index}</td>
-                <td>{num(h.score)}</td>
-                <td>{h.vector_rank ?? "–"}</td>
-                <td>{h.keyword_rank ?? "–"}</td>
-                <td>{num(h.keyword_score, 2)}</td>
-                <td>{num(h.fused_score, 4)}</td>
-                <td>{num(h.rerank_score, 2)}</td>
-                <td>{h.kept ? "✓" : "✗"}</td>
+                <td title={`${h.document} · chunk ${h.chunk_index}\n\n${h.content.slice(0, 240)}`}>{short(h.document)} <span className="dev__dim">#{h.chunk_index}</span></td>
+                {cols.map((c) => <td key={c.key} data-col={c.key}>{c.cell(h)}</td>)}
+                <td data-col="used">{h.kept ? "✓" : "✗"}</td>
               </tr>
             ))}
           </tbody>
@@ -339,12 +374,7 @@ function GenerationControls({ settings: s, onChange, config, answer }: Props) {
       <Slider label="Max answer tokens" value={s.maxTokens ?? 0} min={0} max={1024} step={16} fmt={(v) => (v ? String(v) : "no limit")} onChange={(v) => onChange({ maxTokens: v >= 16 ? v : null })}
         hint="Stops the answer after this many tokens." />
       {answer?.stats && (
-        <Stats items={[
-          ["Model", answer.stats.model],
-          ["Prompt tokens", answer.stats.prompt_tokens],
-          ["Answer tokens", answer.stats.output_tokens],
-          ["Speed", `${answer.stats.tokens_per_sec ?? "–"} tok/s`],
-        ]} />
+        <Stats items={[["Answer tokens", answer.stats.output_tokens], ["Limit", s.maxTokens ?? "none"]]} />
       )}
     </div>
   );

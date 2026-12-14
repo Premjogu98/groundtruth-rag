@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { api, type AppConfig, type Hit, type Strategy } from "../lib/api";
 import { World3D, answerWords, wordsArrived } from "./world3d";
 import { MIN_SCORE, TOP_K, useSimulation, type SimAnswer, type SimDoc } from "./useSimulation";
-import { effective, useSimSettings } from "./settings";
+import { askBody, DEFAULTS, effective, useSimSettings } from "./settings";
 import { DevPanel } from "./DevPanel";
 import { useMode } from "../lib/mode";
 import { Glossary, GlossaryButton, useVisited } from "./glossary";
@@ -340,7 +340,20 @@ export function SimView({ active = true, config, onChanged }: { active?: boolean
                 step={step}
                 settings={settings}
                 onChange={setSettings}
-                onReset={resetSettings}
+                onReset={() => {
+                  resetSettings();
+                  // also redo what is on screen, so the reset is visible: re-chunk the document
+                  // (indexing steps) or re-ask the question (question steps) with the defaults
+                  if (step <= 4 && docReady && doc && (doc.chunkSize !== DEFAULTS.chunkSize || doc.overlap !== DEFAULTS.overlap || (doc.chunkMode ?? "smart") !== DEFAULTS.chunkMode)) {
+                    sim.rechunk(DEFAULTS);
+                    return "Settings reset. Re-chunking the document with the defaults…";
+                  }
+                  if (step >= 6 && answer && JSON.stringify(answer.request) !== JSON.stringify(askBody(answer.question, DEFAULTS))) {
+                    sim.ask(answer.question, DEFAULTS);
+                    return "Settings reset. Re-running the question with the defaults…";
+                  }
+                  return "Settings reset to the defaults.";
+                }}
                 doc={doc}
                 answer={answer}
                 config={config}

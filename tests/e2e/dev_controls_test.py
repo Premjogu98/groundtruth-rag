@@ -93,8 +93,8 @@ with sync_playwright() as p:
 
     print("2 Read: text stats")
     to_step(2)
-    check("character count shown", lambda: expect(stat("Characters")).to_have_text(re.compile(r"\d{1,3}(,\d{3})+")))
-    check("token estimate shown", lambda: expect(stat("≈ Tokens")).to_have_text(re.compile(r"\d")))
+    check("paragraph count shown", lambda: expect(stat("Paragraphs")).to_have_text(re.compile(r"^\d+$")))
+    check("chunk estimate follows the size setting", lambda: expect(stat("Chunks at current settings")).to_have_text(re.compile(r"≈ \d+")))
 
     print("3 Chunk: stats, histogram, re-chunk")
     to_step(3)
@@ -116,15 +116,19 @@ with sync_playwright() as p:
     check("bigger chunks → fewer chunks", lambda: ok(int(stat("Chunks").inner_text().replace(",", "")) < sentence_count))
     check("fixed chunks are exactly 1200 (except the last)", lambda: ok(max_size() == 1200, str(max_size())))
     # back to the defaults for the question tests
+    # Reset all puts the settings back AND re-chunks the document with them
+    check("re-chunk finished", lambda: expect(rechunk).to_have_text("Re-chunk this document"))
     dev.get_by_role("button", name="Reset all").click()
-    rechunk.click()
-    check("reset + re-chunk restores 800 / 150", lambda: expect(stat("Size / overlap")).to_have_text("800 / 150"))
+    check("reset confirms it is re-chunking", lambda: expect(dev.locator(".dev__flash")).to_contain_text("Re-chunking the document with the defaults"))
+    check("reset re-chunks to 800 / 150 smart", lambda: (expect(stat("Size / overlap")).to_have_text("800 / 150"), expect(stat("Mode")).to_have_text("smart")))
+    check("reset sliders back to defaults", lambda: expect(dev).to_contain_text("Chunk size: 800 chars"))
+    check("button shows All defaults afterwards", lambda: expect(dev.get_by_role("button", name="All defaults")).to_be_disabled())
     expect(data).to_contain_text("chunks")
 
     print("4 Embed: vector preview and dimensions")
     to_step(4)
-    check("model shown", lambda: expect(stat("Model")).to_have_text("nomic-embed-text"))
-    check("first numbers of a vector shown", lambda: expect(dev.locator(".dev__mono")).to_contain_text("chunk #0 → ["))
+    check("storage per vector shown", lambda: expect(stat("Per vector")).to_have_text("3,080 bytes"))
+    check("embedding speed shown", lambda: expect(stat("Embedding speed")).to_contain_text("chunks/s"))
     seg("Embedding dimensions used for search", "256")
     check("dimension hint explains truncation", lambda: expect(dev).to_contain_text("Only the first 256 of 768"))
 
@@ -145,29 +149,36 @@ with sync_playwright() as p:
     check("ask sends strategy, top-k, min score, rerank, dims",
           lambda: ok({k: req()[k] for k in ("strategy", "top_k", "threshold", "rerank", "dims")} ==
                      {"strategy": "hybrid", "top_k": 6, "threshold": 0.3, "rerank": True, "dims": 256}, str(req())))
-    check("7 Embed Q: query searched with 256 dims", lambda: expect(stat("Search dims")).to_have_text("256"))
+    check("7 Embed Q: 256 dims selected", lambda: expect(dev.get_by_role("group", name="Embedding dimensions used for search").get_by_role("button", name="256")).to_have_attribute("aria-pressed", "true"))
 
     print("8 Search: ranking table")
     nxt.click()
     rows = dev.locator(".dev__table tbody tr")
     check("table has top-k = 6 rows", lambda: expect(rows).to_have_count(6))
-    check("hybrid fills the RRF column", lambda: ok(rows.first.locator("td").nth(6).inner_text() != "–"))
-    check("rerank scores filled", lambda: ok(rows.first.locator("td").nth(7).inner_text() != "–"))
+    check("hybrid fills the RRF column", lambda: ok(rows.first.locator("td[data-col=rrf]").inner_text() != "–"))
+    check("rerank scores filled", lambda: ok(rows.first.locator("td[data-col=rerank]").inner_text() != "–"))
     check("rerank timing reported", lambda: expect(dev.locator("h3", has_text="Ranking details")).to_contain_text("rerank"))
     # raising the min score and re-running drops chunks
     slider("Minimum score", 0.9)
     dev.get_by_role("button", name="Re-run this question with these settings").click()
-    check("re-run with min 0.9 drops every chunk", lambda: expect(rows.locator("td:last-child", has_text="✓")).to_have_count(0))
+    check("re-run with min 0.9 drops every chunk", lambda: expect(rows.locator("td[data-col=used]", has_text="✓")).to_have_count(0))
     check("re-run sent the new threshold", lambda: ok(req()["threshold"] == 0.9, str(req())))
 
     seg("Search strategy", "Keyword")
     slider("Minimum score", 0)
     dev.get_by_role("button", name="Re-run this question with these settings").click()
     check("keyword search sends strategy=keyword", lambda: ok(req()["strategy"] == "keyword", str(req())))
-    check("keyword hits all have a keyword rank", lambda: ok(all(t != "–" for t in rows.locator("td:nth-child(5)").all_inner_texts()), rows.locator("td:nth-child(5)").all_inner_texts()))
+    check("keyword hits all have a keyword rank", lambda: ok(all(t != "–" for t in rows.locator("td[data-col=krank]").all_inner_texts()), rows.locator("td[data-col=krank]").all_inner_texts()))
+
+    print("reset on a question step re-runs the question")
+    expect(dev.get_by_role("button", name="Re-run this question with these settings")).to_be_enabled()
+    n_asks = len(asks)
+    dev.get_by_role("button", name="Reset all").click()
+    check("reset confirms it is re-running", lambda: expect(dev.locator(".dev__flash")).to_contain_text("Re-running the question with the defaults"))
+    check("reset re-ran the question with defaults", lambda: ok(len(asks) == n_asks + 1 and asks[-1]["top_k"] == 4 and asks[-1]["strategy"] == "hybrid" and asks[-1]["threshold"] == 0.55, str(asks[-1:])))
+    check("ranking table back to 4 rows", lambda: expect(rows).to_have_count(4))
 
     print("9 Augment: system prompt")
-    dev.get_by_role("button", name="Reset all").click()
     nxt.click()
     expect(kicker).to_contain_text("Step 9 of 11")
     custom = "You are a test assistant. Reply in one short sentence and cite sources like [1]."
