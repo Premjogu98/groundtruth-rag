@@ -141,7 +141,7 @@ with sync_playwright() as p:
     seg("Search strategy", "Hybrid")
     slider("Top-k", 6)
     slider("Minimum score", 0.3)
-    dev.get_by_role("checkbox").check()
+    dev.get_by_role("checkbox", name=re.compile("Rerank")).check()
     sim.get_by_label("Your question").fill(QUESTION)
     sim.locator("form.ask button[type=submit]").click()
     expect(kicker).to_contain_text("Step 7 of 11")

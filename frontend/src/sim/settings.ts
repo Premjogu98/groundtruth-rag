@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import type { Strategy } from "../lib/api";
 
 export type ChunkMode = "smart" | "fixed" | "sentence";
+export type QueryMode = "none" | "rewrite" | "hyde";
 
 export interface SimSettings {
   // indexing
@@ -15,6 +16,11 @@ export interface SimSettings {
   minScore: number;
   rerank: boolean;
   dims: number;
+  queryMode: QueryMode;
+  mmr: boolean;
+  mmrLambda: number;
+  docFilter: string[]; // empty = search every document
+  useRag: boolean;
   // generation
   model: string | null; // null = the backend's default
   temperature: number;
@@ -31,6 +37,11 @@ export const DEFAULTS: SimSettings = {
   minScore: 0.55,
   rerank: false,
   dims: 768,
+  queryMode: "none",
+  mmr: false,
+  mmrLambda: 0.7,
+  docFilter: [],
+  useRag: true,
   model: null,
   temperature: 0.2,
   maxTokens: null,
@@ -85,7 +96,7 @@ export function askBody(question: string, s: SimSettings) {
     question,
     top_k: s.topK,
     threshold: s.minScore,
-    use_rag: true,
+    use_rag: s.useRag,
     strategy: s.strategy,
     rerank: s.rerank,
     dims: s.dims,
@@ -93,6 +104,10 @@ export function askBody(question: string, s: SimSettings) {
     ...(s.model ? { model: s.model } : {}),
     ...(s.maxTokens ? { max_tokens: s.maxTokens } : {}),
     ...(s.systemPrompt?.trim() ? { system_prompt: s.systemPrompt } : {}),
+    ...(s.queryMode !== "none" ? { query_mode: s.queryMode } : {}),
+    ...(s.mmr ? { mmr: true, mmr_lambda: s.mmrLambda } : {}),
+    ...(s.docFilter.length ? { doc_filter: s.docFilter } : {}),
+    check_grounding: true,
   };
 }
 

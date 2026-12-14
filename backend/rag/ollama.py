@@ -72,6 +72,7 @@ def chat_stream(messages: list[dict], temperature: float, model: str | None = No
             "model": model or config.LLM_MODEL,
             "messages": messages,
             "stream": True,
-            "options": {"temperature": temperature, **({"num_predict": max_tokens} if max_tokens else {})},
+            "options": {"temperature": temperature, "num_ctx": config.NUM_CTX,
+                        **({"num_predict": max_tokens} if max_tokens else {})},
         },
     )

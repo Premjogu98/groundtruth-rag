@@ -100,7 +100,7 @@ It needs the sample documents loaded and leaves your data as it found it.
 
 ## The Simulation
 
-The first tab explains RAG to someone who has never heard of it. It is a 3D scene (CSS 3D transforms, no WebGL or libraries)
+The first tab explains RAG to someone who has never heard of it. It is a 3D scene (three.js through react-three-fiber)
 where a document travels past five machines and a question travels back. Every number on screen comes from the real backend: nothing is mocked.
 
 | Phase | Step | What moves in 3D | What the inspector shows (real data) |
@@ -122,12 +122,35 @@ where a document travels past five machines and a question travels back. Every n
 - **Documents to try:** `data/demo/aurora-cloud-employee-handbook.md` (a 21-section fictional handbook) and the two samples.
   The demo folder is separate from `data/samples` so it doesn't change the evaluation set. Uploads accept .txt, .md and .pdf.
 - **Try** an off-topic question such as "What is the capital of France?": no chunk clears the cut-off, the prompt has no context, and the model says it doesn't know.
-- **Source:** `frontend/src/sim/`: `SimView.tsx` (steps, 3D layout, inspector), `useSimulation.ts` (streams the real pipelines), `scene.tsx` (the CSS 3D engine), `sim.css`.
+- **Source:** `frontend/src/sim/`: `SimView.tsx` (steps and inspector), `world3d.tsx` (the 3D scene), `useSimulation.ts` (streams the real pipelines),
+  `DevPanel.tsx` and `DevExtras.tsx` (Advanced mode), `lab.ts` (failure scenarios), `sim.css`.
 - **Test:** `tests/e2e/sim_test.py` plays the whole walkthrough in a real browser, including the "I don't know" path:
 
 ```bash
 docker run --rm --network host -v "$PWD/tests/e2e:/e2e" -v "$PWD/tests/e2e/screenshots:/out" groundtruth-e2e python /e2e/sim_test.py
 ```
+
+### Beginner and Advanced mode
+
+A switch in the header picks how deep the Simulation goes. **Beginner** shows the guided walkthrough with sensible defaults.
+**Advanced** adds a developer panel to every step:
+
+| Feature | Where | What you learn |
+|---|---|---|
+| Chunking, dimensions, retrieval, prompt and generation controls | every step | each knob, with **Re-chunk** / **Re-run** so its effect is visible at once |
+| **Show me the code** | every step | the real Python behind the step, read live from the running backend |
+| **Failure-mode lab** | panel header | six one-click scenarios that break RAG on purpose (vector search missing an exact code, chunks too small, min score too high, no retrieval, prompt injection, context overflow), each with why it fails and a one-click fix |
+| Chunk boundaries | 3 Chunk | the document with every chunk, overlap and gap highlighted, and any sentence cut across chunks |
+| **Measure retrieval** | 5 Store, 8 Search | the LLM writes test questions from the document; hit@1, hit@k and MRR for the current settings, one row per try |
+| Query rewriting and **HyDE** | 6 Ask, 7 Embed Q | search with an LLM-rewritten query or a hypothetical answer, and see the text that was embedded |
+| **MMR** and document filter | 6 Ask, 8 Search | trade relevance for variety; search only chosen documents |
+| **A/B compare** | 8 Search | the same question with a second set of settings, side by side, with each chunk's rank change |
+| Context budget | 9 Augment | how much of the model's window the rules, chunks and question use, and a warning when Ollama silently cuts the prompt |
+| Timing breakdown | 10 Generate, 11 Answer | milliseconds per stage, from parsing to the grounding check |
+| Grounding check | 11 Answer | each answer sentence marked supported, check this, no citation, or abstained |
+| Run history | 11 Answer | the last 25 runs with their settings and results; apply any of them again |
+
+Tests: `tests/e2e/dev_controls_test.py` (every control) and `tests/e2e/learning_test.py` (the lab and the learning aids).
 
 ## API (Phase 2)
 
@@ -145,7 +168,7 @@ Interactive docs (try every endpoint in the browser): **http://localhost:8000/do
 | POST | `/api/ingest` | **SSE**: upload files (multipart: `files`, `chunk_size`, `overlap`) |
 | GET | `/api/samples` | file names of the bundled documents (`./data/demo` + `./data/samples`) |
 | POST | `/api/ingest/samples` | **SSE**: ingest `./data/samples`, or one bundled file with `?name=<file>` |
-| POST | `/api/ask` | **SSE**: JSON `{question, top_k, use_rag, temperature, threshold, strategy, rerank}` |
+| POST | `/api/ask` | **SSE**: JSON `{question, top_k, use_rag, temperature, threshold, strategy, rerank}`, plus optional `dims`, `system_prompt`, `model`, `max_tokens`, `query_mode` (`none`/`rewrite`/`hyde`), `mmr`, `mmr_lambda`, `doc_filter`, `check_grounding` |
 | POST | `/api/retrieve` | retrieval only (no LLM): `{question, top_k, threshold, strategy, rerank}` → hits with `kept` flags, rank details and timings |
 | POST | `/api/ingest/eval` | **SSE**: ingest the 2 samples + the 6 evaluation documents (`./data/eval`) |
 | GET / POST / DELETE | `/api/eval/questions[/{id}]` | list / add / delete evaluation questions (a snippet must appear in its document) |
@@ -154,6 +177,10 @@ Interactive docs (try every endpoint in the browser): **http://localhost:8000/do
 | POST | `/api/map` | PCA position of every chunk, and of the question if given: 2D by default, 3D with `{"dims": 3}` |
 | POST | `/api/chunk-preview` | how a stored document *would* chunk with other settings (nothing stored) |
 | POST | `/api/documents/{id}/rechunk` | **SSE**: re-chunk and re-embed a stored document |
+| GET | `/api/models` | chat models installed in Ollama |
+| GET | `/api/code` | the source of the functions behind each Simulation step |
+| POST | `/api/quick-eval/questions` | LLM-written test questions for one document `{doc_id, n}` |
+| POST | `/api/quick-eval/run` | hit@1, hit@k and MRR for those questions with given retrieval settings |
 
 Streaming endpoints send one SSE event per pipeline step. This is the same data the CLI prints:
 
@@ -164,7 +191,7 @@ data: {"step": "retrieve", "ms": 2.6, "data": {"top_k": 2, "hits": [...]}}
 
 | Endpoint | Event order |
 |---|---|
-| `/api/ask` | `embed_query` → `retrieve` (every hit has `kept: true/false`) → `prompt` → `token` × N → `generate` → `done` |
+| `/api/ask` | (`transform` with rewrite/HyDE) → `embed_query` → `retrieve` (every hit has `kept: true/false`) → `prompt` → `token` × N → `generate` → (`grounding`) → `done` |
 | `/api/ask` with `use_rag: false` | `prompt` → `token` × N → `generate` → `done` |
 | `/api/ingest` | per file: `file` → `parse` → `chunk` → `embed_progress` × N → `embed` → `store`; then `done` |
 | any | `error` if something fails (a bad file in a batch doesn't stop the others) |

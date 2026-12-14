@@ -7,8 +7,9 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { AppConfig, Strategy } from "../lib/api";
-import { askBody, CHUNK_MODES, chunkBody, DEFAULTS, DIMS, type ChunkMode, type SimSettings } from "./settings";
+import { askBody, CHUNK_MODES, chunkBody, DEFAULTS, DIMS, type ChunkMode, type QueryMode, type SimSettings } from "./settings";
 import type { SimAnswer, SimDoc } from "./useSimulation";
+import { ABCompare, Boundaries, Budget, CodeView, Grounding, History, QuickEval, Waterfall } from "./DevExtras";
 
 interface Props {
   step: number;
@@ -21,11 +22,15 @@ interface Props {
   config?: AppConfig;
   onRechunk: () => void;
   onRerun: () => void;
+  /** replace every setting (history "use these settings", A/B "make B current") */
+  onApply: (s: SimSettings) => void;
+  onLab: () => void;
 }
 
 export function DevPanel(p: Props) {
   const { step } = p;
   const [flash, setFlash] = useState("");
+  const [tab, setTab] = useState<"controls" | "code">("controls");
   useEffect(() => {
     if (!flash) return;
     const t = setTimeout(() => setFlash(""), 4000);
@@ -37,15 +42,15 @@ export function DevPanel(p: Props) {
     switch (step) {
       case 0: return <ChunkControls {...p} note="Applies to the next file or sample you load." />;
       case 1: return <TextStats doc={p.doc} settings={p.settings} />;
-      case 2: return <><ChunkStats doc={p.doc} /><ChunkControls {...p} rechunk /></>;
+      case 2: return <><ChunkStats doc={p.doc} /><Boundaries doc={p.doc} /><ChunkControls {...p} rechunk /></>;
       case 3: return <EmbedInfo {...p} />;
-      case 4: return <StoreInfo dims={p.settings.dims} />;
-      case 5: return <RetrievalControls {...p} />;
-      case 6: return <div className="dev__group"><h3>Query embedding</h3><DimsControl {...p} /><Rerun {...p} /></div>;
-      case 7: return <><HitTable answer={p.answer} /><RetrievalControls {...p} compact /><Rerun {...p} /></>;
-      case 8: return <><PromptEditor {...p} /><Rerun {...p} /></>;
-      case 9: return <><GenerationControls {...p} /><Rerun {...p} /></>;
-      case 10: return <ExportRun {...p} />;
+      case 4: return <><StoreInfo dims={p.settings.dims} /><QuickEval doc={p.doc} settings={p.settings} /></>;
+      case 5: return <><RetrievalControls {...p} /><Techniques {...p} /></>;
+      case 6: return <><Transform answer={p.answer} /><div className="dev__group"><h3>Query embedding</h3><DimsControl {...p} /></div><Techniques {...p} only="query" /><Rerun {...p} /></>;
+      case 7: return <><HitTable answer={p.answer} /><RetrievalControls {...p} compact /><Techniques {...p} only="search" /><Rerun {...p} /><ABCompare answer={p.answer} settings={p.settings} onAdopt={p.onApply} /><QuickEval doc={p.doc} settings={p.settings} /></>;
+      case 8: return <><Budget answer={p.answer} /><PromptEditor {...p} /><Rerun {...p} /></>;
+      case 9: return <><GenerationControls {...p} /><Rerun {...p} /><Waterfall doc={p.doc} answer={p.answer} /></>;
+      case 10: return <><Grounding answer={p.answer} /><Waterfall doc={p.doc} answer={p.answer} /><History onApply={p.onApply} /><ExportRun {...p} /></>;
       default: return null;
     }
   })();
@@ -54,6 +59,7 @@ export function DevPanel(p: Props) {
       <header className="dev__head">
         <span className="dev__badge">Advanced</span>
         <span>Developer controls</span>
+        <button type="button" className="dev__link dev__lab" onClick={p.onLab} title="Scenarios that break RAG on purpose, and how to fix them">Failure lab</button>
         <button
           type="button"
           className="dev__link"
@@ -65,7 +71,11 @@ export function DevPanel(p: Props) {
         </button>
       </header>
       {flash && <p className="dev__flash" role="status">✓ {flash}</p>}
-      {body}
+      <div className="dev__seg dev__tabs" role="tablist" aria-label="Developer view">
+        <button type="button" role="tab" aria-selected={tab === "controls"} className={tab === "controls" ? "is-on" : ""} onClick={() => setTab("controls")}>Controls &amp; data</button>
+        <button type="button" role="tab" aria-selected={tab === "code"} className={tab === "code" ? "is-on" : ""} onClick={() => setTab("code")}>Show me the code</button>
+      </div>
+      {tab === "code" ? <CodeView step={step} /> : body}
     </section>
   );
 }
@@ -120,7 +130,7 @@ function Stats({ items }: { items: [string, ReactNode][] }) {
   );
 }
 
-const changed = (s: SimSettings, keys: (keyof SimSettings)[]) => keys.some((k) => s[k] !== DEFAULTS[k]);
+const changed = (s: SimSettings, keys: (keyof SimSettings)[]) => keys.some((k) => JSON.stringify(s[k]) !== JSON.stringify(DEFAULTS[k]));
 
 /* ---------------------------------------------------------------- indexing */
 
@@ -376,6 +386,70 @@ function GenerationControls({ settings: s, onChange, config, answer }: Props) {
       {answer?.stats && (
         <Stats items={[["Answer tokens", answer.stats.output_tokens], ["Limit", s.maxTokens ?? "none"]]} />
       )}
+    </div>
+  );
+}
+
+const QMODES: { v: QueryMode; label: string; tip: string }[] = [
+  { v: "none", label: "As asked", tip: "Embed the question exactly as typed" },
+  { v: "rewrite", label: "Rewrite", tip: "The LLM turns the question into a short search query first" },
+  { v: "hyde", label: "HyDE", tip: "The LLM writes a hypothetical answer, and the search uses that" },
+];
+
+/** Advanced retrieval techniques: query transform, MMR, document filter, RAG on/off. */
+function Techniques({ settings: s, onChange, doc, only }: Props & { only?: "query" | "search" }) {
+  const names = useMemo(() => [...new Set((doc?.points ?? []).map((pt) => pt.document))].sort(), [doc?.points]);
+  return (
+    <div className="dev__group">
+      <h3>Techniques{changed(s, ["queryMode", "mmr", "mmrLambda", "docFilter", "useRag"]) && <em> · customised</em>}</h3>
+      {only !== "search" && (
+        <Seg<QueryMode> label="Query transform" value={s.queryMode} options={QMODES} onChange={(v) => onChange({ queryMode: v })}
+          hint={s.queryMode === "hyde" ? "HyDE: an invented answer looks more like the chunks than a question does, so it can match better. It costs one extra LLM call." : s.queryMode === "rewrite" ? "Rewrite: strips chatty words (“hey, quick question…”) before searching. One extra LLM call." : "The question is embedded as typed."} />
+      )}
+      {only !== "query" && (
+        <>
+          <label className="dev__check">
+            <input type="checkbox" checked={s.mmr} onChange={(e) => onChange({ mmr: e.target.checked })} />
+            <span>Diversify with MMR <span className="dev__hint">(skip chunks that repeat ones already picked)</span></span>
+          </label>
+          {s.mmr && (
+            <Slider label="MMR λ (relevance vs diversity)" value={s.mmrLambda} min={0} max={1} step={0.1} fmt={(v) => v.toFixed(1)} onChange={(v) => onChange({ mmrLambda: v })}
+              hint="1 = plain relevance order. Lower values trade relevance for variety." />
+          )}
+          {names.length > 1 && (
+            <Field label="Search only these documents" hint={s.docFilter.length ? `${s.docFilter.length} selected` : "None selected: every document is searched."}>
+              <div className="dev__chips">
+                {names.map((n) => {
+                  const on = s.docFilter.includes(n);
+                  return (
+                    <button key={n} type="button" aria-pressed={on} className={`dev__chip${on ? " is-on" : ""}`}
+                      onClick={() => onChange({ docFilter: on ? s.docFilter.filter((x) => x !== n) : [...s.docFilter, n] })}>
+                      {n.replace(/\.\w+$/, "")}
+                    </button>
+                  );
+                })}
+              </div>
+            </Field>
+          )}
+          <label className="dev__check">
+            <input type="checkbox" checked={!s.useRag} onChange={(e) => onChange({ useRag: !e.target.checked })} />
+            <span>Turn retrieval off <span className="dev__hint">(ask the model alone, to see why RAG is needed)</span></span>
+          </label>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Transform({ answer }: { answer?: SimAnswer }) {
+  if (!answer?.transform) return null;
+  const t = answer.transform;
+  return (
+    <div className="dev__group">
+      <h3>{t.mode === "hyde" ? "HyDE: the hypothetical answer that was searched" : "Rewritten search query"}</h3>
+      <p className="dev__hint">You asked: “{answer.question}”</p>
+      <pre className="dev__mono">{t.text}</pre>
+      <p className="dev__note">{t.mode === "hyde" ? "This invented passage was embedded instead of your question. Its facts may be wrong; only its wording is used to find real chunks." : "This query was embedded and used for keyword search instead of your question."}</p>
     </div>
   );
 }

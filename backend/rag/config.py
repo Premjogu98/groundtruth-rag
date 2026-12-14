@@ -23,6 +23,12 @@ EMBED_QUERY_PREFIX = os.getenv("EMBED_QUERY_PREFIX", "search_query: ")
 CHUNK_SIZE = 800      # max characters per chunk
 CHUNK_OVERLAP = 150   # characters shared between neighbouring chunks
 EMBED_BATCH = 32      # chunks sent to the embedding model per request
+NUM_CTX = int(os.getenv("NUM_CTX", "8192"))  # the LLM's context window, in tokens (prompt + answer)
+ANSWER_RESERVE = 512  # tokens kept free for the answer
+# Measured with Ollama 0.40: a prompt that fits in num_ctx is read in full, but one that doesn't is
+# silently cut to about half the window (num_ctx 4096 + a 6,000-token prompt -> only ~2,050 tokens read).
+# The UI warns when a prompt goes over this limit.
+PROMPT_LIMIT = NUM_CTX - ANSWER_RESERVE
 TOP_K = 4             # chunks retrieved per question
 TEMPERATURE = 0.2     # low = more factual / deterministic answers
 

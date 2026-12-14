@@ -68,7 +68,8 @@ def truncate(vec: list[float], dims: int | None) -> list[float]:
     return (v / (np.linalg.norm(v) or 1.0)).tolist()
 
 
-def search(conn: psycopg.Connection, query_vec: list[float], k: int, dims: int | None = None) -> list[dict]:
+def search(conn: psycopg.Connection, query_vec: list[float], k: int, dims: int | None = None,
+           docs: list[str] | None = None) -> list[dict]:
     """Nearest-neighbour search.
 
     `<=>` is pgvector's cosine DISTANCE (0 = same direction, 2 = opposite).
@@ -81,9 +82,10 @@ def search(conn: psycopg.Connection, query_vec: list[float], k: int, dims: int |
                   c.start_char, c.end_char,
                   1 - ({e} <=> %s) AS score
              FROM chunks c JOIN documents d ON d.id = c.document_id
+            {"WHERE d.name = ANY(%s)" if docs else ""}
             ORDER BY {e} <=> %s
             LIMIT %s""",
-        (q, q, k),
+        (q, docs, q, k) if docs else (q, q, k),
     ).fetchall()
 
 
@@ -127,6 +129,15 @@ def chunks_by_ids(conn: psycopg.Connection, ids: list[int], query_vec: list[floa
             WHERE c.id = ANY(%s)""",
         (q, ids),
     ).fetchall()
+
+
+def vectors_by_ids(conn: psycopg.Connection, ids: list[int], dims: int | None = None) -> dict[int, np.ndarray]:
+    """Unit-length embeddings (cut to `dims`) for the given chunk ids: what MMR compares."""
+    if not ids:
+        return {}
+    rows = conn.execute("SELECT id, embedding FROM chunks WHERE id = ANY(%s)", (ids,)).fetchall()
+    vec = lambda e: e.to_list() if hasattr(e, "to_list") else list(e)  # pgvector's Vector type or a plain array
+    return {r["id"]: np.array(truncate(vec(r["embedding"]), dims), dtype=np.float32) for r in rows}
 
 
 def all_chunk_vectors(conn: psycopg.Connection) -> list[dict]:

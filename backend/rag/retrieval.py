@@ -22,7 +22,7 @@ import re
 import time
 from collections import Counter, defaultdict
 
-from . import config, db, rerank
+from . import config, db, rerank, techniques
 
 STRATEGIES = ("vector", "keyword", "hybrid")
 _WORD = re.compile(r"[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*")  # keeps codes like "E-17" and "CVE-2026-1187" whole
@@ -86,11 +86,17 @@ def retrieve(
     use_rerank: bool = False,
     candidates: int = config.RERANK_CANDIDATES,
     dims: int | None = None,
+    docs: list[str] | None = None,
+    use_mmr: bool = False,
+    mmr_lambda: float = 0.7,
+    keyword_text: str | None = None,
 ) -> tuple[list[dict], dict]:
     """Returns (hits in final order, timings in ms)."""
     if strategy not in STRATEGIES:
         raise ValueError(f"unknown strategy {strategy!r}")
     pool_size = max(candidates, top_k) if use_rerank else top_k
+    if use_mmr:
+        pool_size = max(pool_size, top_k * 4, 20)  # MMR needs alternatives to choose from
     depth = max(pool_size, 20) if strategy == "hybrid" else pool_size  # fusion needs deeper lists
     timings: dict[str, float] = {}
 
@@ -98,11 +104,13 @@ def retrieve(
     kw_rows: list[dict] = []
     if strategy in ("vector", "hybrid"):
         t = time.perf_counter()
-        vec_rows = db.search(conn, qvec, depth, dims)
+        vec_rows = db.search(conn, qvec, depth, dims, docs)
         timings["vector_ms"] = (time.perf_counter() - t) * 1000
     if strategy in ("keyword", "hybrid"):
         t = time.perf_counter()
-        kw_rows = _keyword_rows(conn, question, qvec, depth, dims)
+        kw_rows = _keyword_rows(conn, keyword_text or question, qvec, depth * (3 if docs else 1), dims)
+        if docs:  # keyword search runs over everything; keep only the chosen documents
+            kw_rows = [r for r in kw_rows if r["document"] in docs][:depth]
         timings["keyword_ms"] = (time.perf_counter() - t) * 1000
 
     merged: dict[int, dict] = {}
@@ -141,6 +149,16 @@ def retrieve(
             h["rerank_score"] = s
         pool.sort(key=lambda h: -h["rerank_score"])
         timings["rerank_ms"] = (time.perf_counter() - t) * 1000
+
+    if use_mmr and pool:
+        t = time.perf_counter()
+        vecs = db.vectors_by_ids(conn, [h["id"] for h in pool], dims)
+        by_id = {h["id"]: h for h in pool}
+        picked = techniques.mmr({h["id"]: float(h["score"]) for h in pool}, vecs, [h["id"] for h in pool], top_k, mmr_lambda)
+        for h in pool:
+            h["mmr_from"] = h.get("pre_rank")
+        pool = [by_id[i] for i in picked]
+        timings["mmr_ms"] = (time.perf_counter() - t) * 1000
 
     hits = pool[:top_k]
     for rank, h in enumerate(hits, 1):

@@ -14,7 +14,7 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 
-from . import config, db, ollama, retrieval
+from . import config, db, ollama, retrieval, techniques
 from .chunker import chunk_text
 from .parser import load_text
 from .prompt import build_messages, build_messages_no_rag
@@ -106,14 +106,26 @@ def answer(
     system_prompt: str | None = None,
     model: str | None = None,
     max_tokens: int | None = None,
+    query_mode: str = "none",
+    use_mmr: bool = False,
+    mmr_lambda: float = 0.7,
+    docs: list[str] | None = None,
+    check_grounding: bool = False,
 ) -> Iterator[Event]:
     t_total = time.perf_counter()
     kept: list[dict] = []  # the hits that actually go into the prompt
 
     if use_rag:
         # 1. EMBED QUERY: question -> vector (same model as the documents!)
+        keyword_text = question
+        if query_mode in ("rewrite", "hyde"):
+            # 0. TRANSFORM: let the LLM turn the question into something easier to search with
+            t0 = time.perf_counter()
+            embedded_text, keyword_text = techniques.transform_query(question, query_mode, model)
+            yield _event("transform", t0, mode=query_mode, text=embedded_text.split(": ", 1)[-1])
+        else:
+            embedded_text = config.EMBED_QUERY_PREFIX + question
         t0 = time.perf_counter()
-        embedded_text = config.EMBED_QUERY_PREFIX + question
         qvec = ollama.embed([embedded_text])[0]
         yield _event(
             "embed_query", t0,
@@ -123,10 +135,12 @@ def answer(
 
         # 2. RETRIEVE: find the chunks whose vectors point the same way
         t0 = time.perf_counter()
-        found, timings = retrieval.retrieve(conn, question, qvec, top_k, strategy, use_rerank, dims=dims)
+        found, timings = retrieval.retrieve(conn, question, qvec, top_k, strategy, use_rerank, dims=dims, docs=docs,
+                                            use_mmr=use_mmr, mmr_lambda=mmr_lambda, keyword_text=keyword_text)
         hits = mark_kept(found, threshold)
         kept = [h for h in hits if h["kept"]]
         yield _event("retrieve", t0, top_k=top_k, threshold=threshold, strategy=strategy, dims=dims or config.EMBED_DIM,
+                     mmr=use_mmr, docs=docs,
                      rerank=use_rerank, timings=timings, hits=hits)
 
         # 3. AUGMENT: paste the chunks that passed the threshold into the prompt
@@ -135,7 +149,8 @@ def answer(
     else:
         t0 = time.perf_counter()
         messages = build_messages_no_rag(question)
-    yield _event("prompt", t0, messages=messages, chars=sum(len(m["content"]) for m in messages))
+    yield _event("prompt", t0, messages=messages, chars=sum(len(m["content"]) for m in messages), num_ctx=config.NUM_CTX,
+                 prompt_limit=config.PROMPT_LIMIT)
 
     # 4. GENERATE: the LLM writes the answer, token by token
     t0 = time.perf_counter()
@@ -159,4 +174,7 @@ def answer(
         output_tokens=eval_count,
         tokens_per_sec=round(eval_count / eval_secs, 1) if eval_secs else None,
     )
+    if check_grounding and use_rag:
+        t0 = time.perf_counter()
+        yield _event("grounding", t0, sentences=techniques.grounding("".join(parts), kept))
     yield _event("done", t_total, used_rag=use_rag, sources=len(kept))

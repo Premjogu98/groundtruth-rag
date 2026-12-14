@@ -11,6 +11,8 @@ import { World3D, answerWords, wordsArrived } from "./world3d";
 import { MIN_SCORE, TOP_K, useSimulation, type SimAnswer, type SimDoc } from "./useSimulation";
 import { askBody, DEFAULTS, effective, useSimSettings } from "./settings";
 import { DevPanel } from "./DevPanel";
+import { LabMenu, ScenarioBanner } from "./DevExtras";
+import { brokenSettings, chunkingDiffers, fixedSettings, type Scenario } from "./lab";
 import { useMode } from "../lib/mode";
 import { Glossary, GlossaryButton, useVisited } from "./glossary";
 import "./sim.css";
@@ -274,6 +276,34 @@ export function SimView({ active = true, config, onChanged }: { active?: boolean
   const eff = effective(settings, advanced);
   const strategy = settings.strategy;
   const pickStrategy = (v: Strategy) => setSettings({ strategy: v });
+  // failure-mode lab: load the scenario's document with the broken settings, ask, show why, then fix
+  const [labOpen, setLabOpen] = useState(false);
+  const [lab, setLab] = useState<{ sc: Scenario; phase: "loading" | "broken" | "fixing" | "fixed" }>();
+  const runScenario = async (sc: Scenario) => {
+    setLabOpen(false);
+    const s = brokenSettings(sc);
+    setLab({ sc, phase: "loading" });
+    setSettings(s);
+    await sim.useSample(sc.doc, s);
+    setStep(5);
+    await sim.ask(sc.question, s);
+    setStep(sc.step);
+    setLab({ sc, phase: "broken" });
+  };
+  const fixScenario = async () => {
+    if (!lab || !doc) return;
+    const s = fixedSettings(lab.sc);
+    setLab({ ...lab, phase: "fixing" });
+    setSettings(s);
+    if (chunkingDiffers(s, doc)) {
+      setStep(2);
+      await sim.rechunk(s);
+    }
+    await sim.ask(lab.sc.question, s);
+    setStep(lab.sc.step);
+    setLab({ ...lab, phase: "fixed" });
+  };
+
   const ask = (q: string) => {
     const question = q.trim();
     if (!question) return;
@@ -335,6 +365,9 @@ export function SimView({ active = true, config, onChanged }: { active?: boolean
                 <p>{s.hood}</p>
               </details>
             </div>
+            {advanced && active && lab && (
+              <ScenarioBanner sc={lab.sc} phase={lab.phase} onFix={fixScenario} onClose={() => setLab(undefined)} />
+            )}
             {advanced && active && (
               <DevPanel
                 step={step}
@@ -359,8 +392,11 @@ export function SimView({ active = true, config, onChanged }: { active?: boolean
                 config={config}
                 onRechunk={() => sim.rechunk(settings)}
                 onRerun={() => answer && sim.ask(answer.question, settings)}
+                onApply={(s) => setSettings(s)}
+                onLab={() => setLabOpen(true)}
               />
             )}
+            {labOpen && <LabMenu onRun={runScenario} onClose={() => setLabOpen(false)} />}
 
           {step === 0 && <UploadAction doc={doc} samples={samples} config={config} onFile={(f) => sim.upload(f, eff)} onSample={(n) => sim.useSample(n, eff)} inputRef={fileRef} />}
           {step === 5 && <AskAction doc={doc} current={answer?.question} onAsk={ask} strategy={strategy} onStrategy={pickStrategy} />}

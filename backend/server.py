@@ -13,6 +13,7 @@ Interactive docs: http://localhost:8000/docs
 """
 import json
 import logging
+import re
 import tempfile
 import threading
 import time
@@ -28,7 +29,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator, model_v
 
 from typing import Literal
 
-from rag import config, db, evaluation, ollama, pipeline, projection, rerank, retrieval
+from rag import chunker, config, db, evaluation, ollama, parser, pipeline, projection, prompt, rerank, retrieval, techniques
 from rag.chunker import MODES, chunk_text
 from rag.prompt import SYSTEM_RAG
 from rag.parser import SUPPORTED, find_files
@@ -136,6 +137,11 @@ class AskRequest(BaseModel):
     system_prompt: str | None = Field(None, max_length=4000, description="replace the default RAG instructions")
     model: str | None = Field(None, max_length=200, description="Ollama chat model; default from config")
     max_tokens: int | None = Field(None, ge=16, le=4096, description="stop the answer after this many tokens")
+    query_mode: Literal["none", "rewrite", "hyde"] = Field("none", description="LLM query rewriting or HyDE before search")
+    mmr: bool = Field(False, description="diversify the chunks with Maximal Marginal Relevance")
+    mmr_lambda: float = Field(0.7, ge=0, le=1, description="1 = pure relevance, 0 = pure diversity")
+    doc_filter: list[str] | None = Field(None, max_length=50, description="search only these documents (by name)")
+    check_grounding: bool = Field(False, description="check each cited sentence against its sources")
 
     @field_validator("question")
     @classmethod
@@ -213,6 +219,8 @@ def get_config():
             "system_prompt": SYSTEM_RAG,
         },
         "chunk_modes": list(MODES),
+        "num_ctx": config.NUM_CTX,
+        "prompt_limit": config.PROMPT_LIMIT,
         "dims_options": list(DIMS),
         "rerank_model": config.RERANK_MODEL,
         "strategies": list(retrieval.STRATEGIES),
@@ -344,7 +352,8 @@ def ask(req: AskRequest):
     def events():
         with db.connect() as conn:
             yield from pipeline.answer(conn, req.question, req.top_k, req.use_rag, req.temperature, req.threshold,
-                                  req.strategy, req.rerank, req.dims, req.system_prompt, req.model, req.max_tokens)
+                                  req.strategy, req.rerank, req.dims, req.system_prompt, req.model, req.max_tokens,
+                                  req.query_mode, req.mmr, req.mmr_lambda, req.doc_filter or None, req.check_grounding)
 
     return stream(events())
 
@@ -359,6 +368,9 @@ class RetrieveRequest(BaseModel):
     strategy: Literal["vector", "keyword", "hybrid"] = "vector"
     rerank: bool = False
     dims: int = Field(config.EMBED_DIM, ge=32, le=config.EMBED_DIM)
+    mmr: bool = False
+    mmr_lambda: float = Field(0.7, ge=0, le=1)
+    doc_filter: list[str] | None = Field(None, max_length=50)
 
     @field_validator("question")
     @classmethod
@@ -374,7 +386,8 @@ def retrieve(req: RetrieveRequest):
     t0 = time.perf_counter()
     qvec = ollama.embed([config.EMBED_QUERY_PREFIX + req.question])[0]
     with db.connect() as conn:
-        found, timings = retrieval.retrieve(conn, req.question, qvec, req.top_k, req.strategy, req.rerank, dims=req.dims)
+        found, timings = retrieval.retrieve(conn, req.question, qvec, req.top_k, req.strategy, req.rerank, dims=req.dims,
+                                            docs=req.doc_filter or None, use_mmr=req.mmr, mmr_lambda=req.mmr_lambda)
         hits = pipeline.mark_kept(found, req.threshold)
     return {"hits": hits, "threshold": req.threshold, "top_k": req.top_k, "strategy": req.strategy,
             "rerank": req.rerank, "dims": req.dims, "timings": timings, "ms": round((time.perf_counter() - t0) * 1000, 1)}
@@ -442,6 +455,102 @@ def rechunk_document(doc_id: int, params: ChunkParams):
             yield from _ingest_events([(doc["name"], path)], params)
 
     return stream(events())
+
+
+# --------------------------------------------------------------------------- #
+# Learning aids: the code behind each step, and a quick per-document evaluation
+# --------------------------------------------------------------------------- #
+_CODE = {
+    "upload": [("rag/parser.py", parser.load_text)],
+    "read": [("rag/parser.py", parser.load_text), ("rag/parser.py", parser.clean)],
+    "chunk": [("rag/chunker.py", chunker.chunk_text), ("rag/chunker.py", chunker._find_break)],
+    "embed": [("rag/ollama.py", ollama.embed)],
+    "store": [("rag/db.py", db.save_document)],
+    "ask": [("rag/pipeline.py", pipeline.answer)],
+    "embed_q": [("rag/techniques.py", techniques.transform_query), ("rag/ollama.py", ollama.embed)],
+    "search": [("rag/db.py", db.search), ("rag/retrieval.py", retrieval.rrf), ("rag/retrieval.py", retrieval.bm25),
+               ("rag/techniques.py", techniques.mmr)],
+    "augment": [("rag/prompt.py", prompt.build_messages), ("rag/prompt.py", prompt.format_context)],
+    "generate": [("rag/ollama.py", ollama.chat_stream)],
+    "answer": [("rag/techniques.py", techniques.grounding)],
+}
+
+
+@app.get("/api/code", tags=["learning"])
+def code():
+    """The real source of the functions behind each Simulation step (read live from this server)."""
+    import inspect
+    out = {}
+    for step, fns in _CODE.items():
+        out[step] = [{"file": f, "name": fn.__name__, "code": inspect.getsource(fn)} for f, fn in fns]
+    out["augment"].insert(0, {"file": "rag/prompt.py", "name": "SYSTEM_RAG", "code": f'SYSTEM_RAG = """{prompt.SYSTEM_RAG}"""\n'})
+    return out
+
+
+class QuickEvalQuestionsRequest(BaseModel):
+    doc_id: int
+    n: int = Field(6, ge=2, le=12)
+
+
+QUESTION_SYSTEM = ("Write ONE short, specific question that this text answers. Use its own names and numbers. "
+                   "Reply with the question only.")
+
+
+@app.post("/api/quick-eval/questions", tags=["learning"])
+def quick_eval_questions(req: QuickEvalQuestionsRequest):
+    """Let the LLM write one test question per sampled chunk. The chunk's key sentence becomes the
+    'snippet' the right search result must contain, so the questions survive re-chunking."""
+    with db.connect() as conn:
+        doc = db.get_document(conn, req.doc_id)
+        if not doc:
+            raise HTTPException(404, "document not found")
+        chunks = db.get_chunks(conn, req.doc_id)
+    usable = [c for c in chunks if len(c["content"]) > 120] or chunks
+    step = max(1, len(usable) // req.n)
+    picked = usable[::step][: req.n]
+    out = []
+    for c in picked:
+        q = techniques.complete(QUESTION_SYSTEM, c["content"][:1500], 60)
+        sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", c["content"]) if len(s.strip()) > 25]
+        snippet = max(sentences, key=len)[:100] if sentences else c["content"][:80]
+        out.append({"question": q, "chunk_index": c["chunk_index"], "snippet": snippet, "document": doc["name"]})
+    return {"document": doc["name"], "questions": out}
+
+
+class QuickEvalRunRequest(BaseModel):
+    questions: list[dict] = Field(..., min_length=1, max_length=20)
+    top_k: int = Field(config.TOP_K, ge=1, le=20)
+    strategy: Literal["vector", "keyword", "hybrid"] = "vector"
+    rerank: bool = False
+    dims: int = Field(config.EMBED_DIM, ge=32, le=config.EMBED_DIM)
+    mmr: bool = False
+    mmr_lambda: float = Field(0.7, ge=0, le=1)
+    doc_filter: list[str] | None = None
+
+
+@app.post("/api/quick-eval/run", tags=["learning"])
+def quick_eval_run(req: QuickEvalRunRequest):
+    """Score retrieval for the given questions: where does a chunk containing the snippet rank?"""
+    t0 = time.perf_counter()
+    qvecs = ollama.embed([config.EMBED_QUERY_PREFIX + q["question"] for q in req.questions])
+    rows = []
+    with db.connect() as conn:
+        for q, v in zip(req.questions, qvecs, strict=True):
+            hits, _ = retrieval.retrieve(conn, q["question"], v, max(req.top_k, 10), req.strategy, req.rerank, dims=req.dims,
+                                         docs=req.doc_filter or None, use_mmr=req.mmr, mmr_lambda=req.mmr_lambda)
+            target = {"expected_doc": q["document"], "snippet": q["snippet"]}
+            rank = evaluation.first_rank(hits, target)
+            rows.append({"question": q["question"], "rank": rank})
+    n = len(rows)
+    return {
+        "n": n,
+        "hit1": sum(r["rank"] == 1 for r in rows) / n,
+        "hitk": sum(bool(r["rank"]) and r["rank"] <= req.top_k for r in rows) / n,
+        "mrr": sum(1 / r["rank"] for r in rows if r["rank"]) / n,
+        "top_k": req.top_k,
+        "rows": rows,
+        "ms": round((time.perf_counter() - t0) * 1000, 1),
+    }
 
 
 # --------------------------------------------------------------------------- #

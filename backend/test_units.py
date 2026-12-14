@@ -7,7 +7,7 @@ import sys
 
 import numpy as np
 
-from rag import evaluation, projection, retrieval
+from rag import evaluation, projection, retrieval, techniques
 from rag.chunker import chunk_text
 
 failures = 0
@@ -100,6 +100,25 @@ try:
     chunk_text(doc, 200, 40, "nope"); check("unknown mode rejected", False)
 except ValueError:
     check("unknown mode rejected", True)
+
+print("mmr")
+e = lambda *v: np.array(v, dtype=np.float32) / np.linalg.norm(v)
+vecs = {1: e(1, 0), 2: e(0.99, 0.14), 3: e(0, 1)}  # 1 and 2 are near-copies, 3 is different
+sim = {1: 0.9, 2: 0.89, 3: 0.6}
+check("lambda=1 is plain relevance order", techniques.mmr(sim, vecs, [1, 2, 3], 2, 1.0) == [1, 2])
+check("lower lambda skips the near-copy", techniques.mmr(sim, vecs, [1, 2, 3], 2, 0.5) == [1, 3])
+check("never more than k", len(techniques.mmr(sim, vecs, [1, 2, 3], 5, 0.5)) == 3)
+
+print("grounding")
+kept = [{"content": "Hotels in London are capped at €260 per night."}, {"content": "Employees get 25 vacation days."}]
+g = techniques.grounding("The hotel limit in London is €260 per night [1]. You get 30 vacation days [2]. Also, parking is free.", kept)
+check("supported sentence", g[0]["verdict"] == "supported", str(g[0]))
+check("wrong number is weak", g[1]["verdict"] == "weak" and "30" in g[1]["reason"], str(g[1]))
+check("no citation is uncited", g[2]["verdict"] == "uncited")
+check("I don't know is abstained", techniques.grounding("I don't know based on the provided documents.", kept)[0]["verdict"] == "abstained")
+g2 = techniques.grounding("The limit is €260 per night in London. [1] Employees get 25 vacation days. [2]", kept)
+check("citation after the full stop stays with its sentence", [x["verdict"] for x in g2] == ["supported", "supported"], str(g2))
+check("citing a missing source is weak", techniques.grounding("It is €260 [5].", kept)[0]["verdict"] == "weak")
 
 print(f"\n{'ALL PASSED' if not failures else f'{failures} FAILED'}")
 sys.exit(1 if failures else 0)
