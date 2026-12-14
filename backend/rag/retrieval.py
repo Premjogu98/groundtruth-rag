@@ -69,11 +69,11 @@ def rrf(rankings: list[list[int]], k: int = config.RRF_K) -> dict[int, float]:
     return dict(fused)
 
 
-def _keyword_rows(conn, question: str, qvec: list[float], depth: int) -> list[dict]:
+def _keyword_rows(conn, question: str, qvec: list[float], depth: int, dims: int | None = None) -> list[dict]:
     data = db.keyword_postings(conn, tokens(question))
     scores = bm25(data["postings"], data["n"], data["avgdl"])
     top = sorted(scores, key=lambda i: (-scores[i], i))[:depth]
-    rows = {r["id"]: r for r in db.chunks_by_ids(conn, top, qvec)}
+    rows = {r["id"]: r for r in db.chunks_by_ids(conn, top, qvec, dims)}
     return [{**rows[i], "keyword_score": scores[i]} for i in top if i in rows]
 
 
@@ -85,6 +85,7 @@ def retrieve(
     strategy: str = "vector",
     use_rerank: bool = False,
     candidates: int = config.RERANK_CANDIDATES,
+    dims: int | None = None,
 ) -> tuple[list[dict], dict]:
     """Returns (hits in final order, timings in ms)."""
     if strategy not in STRATEGIES:
@@ -97,11 +98,11 @@ def retrieve(
     kw_rows: list[dict] = []
     if strategy in ("vector", "hybrid"):
         t = time.perf_counter()
-        vec_rows = db.search(conn, qvec, depth)
+        vec_rows = db.search(conn, qvec, depth, dims)
         timings["vector_ms"] = (time.perf_counter() - t) * 1000
     if strategy in ("keyword", "hybrid"):
         t = time.perf_counter()
-        kw_rows = _keyword_rows(conn, question, qvec, depth)
+        kw_rows = _keyword_rows(conn, question, qvec, depth, dims)
         timings["keyword_ms"] = (time.perf_counter() - t) * 1000
 
     merged: dict[int, dict] = {}

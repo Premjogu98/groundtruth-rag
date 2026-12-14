@@ -39,6 +39,13 @@ with sync_playwright() as p:
 
     print("home")
     page.goto(URL)
+    print("learning mode")
+    mode = page.get_by_role("group", name="Learning mode")
+    check("starts in Beginner mode", lambda: expect(mode.get_by_role("button", name="Beginner")).to_have_attribute("aria-pressed", "true"))
+    check("Beginner hides the advanced tabs", lambda: expect(page.get_by_role("button", name="Compare", exact=True)).to_have_count(0))
+    mode.get_by_role("button", name="Advanced").click()
+    check("Advanced shows every tab", lambda: expect(page.get_by_role("button", name="Evaluate", exact=True)).to_be_visible())
+    check("Advanced adds developer controls to the Simulation", lambda: expect(page.locator(".dev")).to_be_visible())
     # a visitor lands on the Simulation tab; these checks start from Ask
     page.get_by_role("button", name="Ask", exact=True).first.click()
     check("header + health pills render", lambda: expect(page.get_by_text("PostgreSQL + pgvector")).to_be_visible())

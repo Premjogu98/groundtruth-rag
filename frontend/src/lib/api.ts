@@ -75,7 +75,9 @@ export interface AppConfig {
   embed_model: string;
   embed_dim: number;
   llm_model: string;
-  defaults: { chunk_size: number; overlap: number; top_k: number; temperature: number; threshold: number };
+  defaults: { chunk_size: number; overlap: number; top_k: number; temperature: number; threshold: number; system_prompt?: string };
+  chunk_modes?: string[];
+  dims_options?: number[];
   supported_files: string[];
   max_upload_mb: number;
   rerank_model: string;

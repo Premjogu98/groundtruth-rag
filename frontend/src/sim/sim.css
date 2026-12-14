@@ -362,3 +362,43 @@
 .sim .searchmode__btn:last-of-type { border-radius: 0 8px 8px 0; margin-left: -7px; }
 .sim .searchmode__btn.is-on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .sim .searchmode__hint { font: 400 .76rem var(--font-sans); color: var(--muted); }
+
+/* ------------------------------------------------ advanced: developer controls */
+.sim .dev { margin: 6px 0 14px; border: 1px solid #c7d2fe; border-radius: var(--radius); background: #f8faff; padding: 10px 14px 12px; }
+.sim .dev__head { display: flex; align-items: center; gap: 8px; font: 600 .8rem var(--font-sans); color: var(--text); margin-bottom: 4px; }
+.sim .dev__badge { padding: 1px 7px; border-radius: 999px; background: var(--accent); color: #fff; font-size: .68rem; letter-spacing: .04em; text-transform: uppercase; }
+.sim .dev__link { margin-left: auto; border: 0; background: none; color: var(--accent); font: 500 .76rem var(--font-sans); cursor: pointer; }
+.sim .dev__link:hover { text-decoration: underline; }
+.sim .dev__group { margin-top: 10px; }
+.sim .dev__group h3 { margin: 0 0 6px; font: 600 .74rem var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.sim .dev__group h3 em { font-style: normal; text-transform: none; letter-spacing: 0; color: var(--accent); font-weight: 500; }
+.sim .dev__field { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; }
+.sim .dev__label { font: 500 .8rem var(--font-sans); color: var(--text); }
+.sim .dev__hint { font: 400 .74rem var(--font-sans); color: var(--muted); }
+.sim .dev__note { margin: 6px 0; font-size: .78rem; color: var(--muted); }
+.sim .dev__field input[type=range] { width: 100%; accent-color: var(--accent); }
+.sim .dev__field select, .sim .dev__textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font: 400 .8rem var(--font-sans); color: var(--text); }
+.sim .dev__textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .74rem; line-height: 1.45; resize: vertical; }
+.sim .dev__seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; width: fit-content; }
+.sim .dev__seg button { padding: 4px 11px; border: 0; border-right: 1px solid var(--line); background: #fff; color: var(--text); font: 500 .78rem var(--font-sans); cursor: pointer; }
+.sim .dev__seg button:last-child { border-right: 0; }
+.sim .dev__seg button.is-on { background: var(--accent); color: #fff; }
+.sim .dev__check { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; font: 400 .8rem var(--font-sans); color: var(--text); }
+.sim .dev__check input { margin-top: 3px; accent-color: var(--accent); }
+.sim .dev__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 4px; }
+.sim .dev__stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; margin: 6px 0; }
+.sim .dev__stats div { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; min-width: 0; }
+.sim .dev__stats dt { font: 500 .66rem var(--font-sans); letter-spacing: .05em; text-transform: uppercase; color: var(--faint); }
+.sim .dev__stats dd { margin: 2px 0 0; font: 600 .82rem var(--font-sans); color: var(--text); overflow-wrap: anywhere; }
+.sim .dev__stats code { font-size: .72rem; font-weight: 400; }
+.sim .dev__mono, .sim .dev__code { margin: 6px 0; padding: 7px 9px; border-radius: 8px; background: #0f172a; color: #e2e8f0; font: 400 .7rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; white-space: pre-wrap; }
+.sim .dev__hist { display: flex; align-items: flex-end; gap: 3px; height: 54px; margin-top: 8px; padding: 0 2px; border-bottom: 1px solid var(--line); }
+.sim .dev__hist i { flex: 1; min-height: 2px; background: var(--accent); border-radius: 3px 3px 0 0; opacity: .8; }
+.sim .dev__histaxis { display: flex; justify-content: space-between; font-size: .68rem; color: var(--faint); margin-top: 2px; }
+.sim .dev__tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.sim .dev__table { width: 100%; border-collapse: collapse; font: 400 .72rem var(--font-sans); font-variant-numeric: tabular-nums; }
+.sim .dev__table th, .sim .dev__table td { padding: 5px 7px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); }
+.sim .dev__table th { font-weight: 600; color: var(--muted); background: var(--surface-2); }
+.sim .dev__table td:nth-child(2), .sim .dev__table th:nth-child(2) { text-align: left; }
+.sim .dev__table tr:last-child td { border-bottom: 0; }
+.sim .dev__table tr.is-dropped td { color: var(--faint); }

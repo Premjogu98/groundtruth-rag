@@ -11,6 +11,7 @@ import { Sidebar } from "./components/Sidebar";
 import { SimView } from "./sim/SimView";
 import { useAsk } from "./hooks/useAsk";
 import { useIngest } from "./hooks/useIngest";
+import { useMode } from "./lib/mode";
 import { api, type AppConfig, type DocumentSummary, type Health, type Hit } from "./lib/api";
 
 export default function App() {
@@ -33,6 +34,12 @@ export default function App() {
       setTab((t) => (t === "doc" ? "ask" : t));
     }
   }, [docs, doc]);
+
+  // Beginner mode shows only the Simulation and Ask: leave an advanced tab when switching down
+  const mode = useMode();
+  useEffect(() => {
+    if (mode === "beginner" && !["sim", "ask", "doc"].includes(tab)) setTab("sim");
+  }, [mode, tab]);
 
   const asker = useAsk();
   const ingester = useIngest(refreshDocs);

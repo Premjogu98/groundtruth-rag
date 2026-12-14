@@ -29,7 +29,8 @@ from pydantic import BaseModel, Field, ValidationError, field_validator, model_v
 from typing import Literal
 
 from rag import config, db, evaluation, ollama, pipeline, projection, rerank, retrieval
-from rag.chunker import chunk_text
+from rag.chunker import MODES, chunk_text
+from rag.prompt import SYSTEM_RAG
 from rag.parser import SUPPORTED, find_files
 
 log = logging.getLogger("uvicorn.error")
@@ -130,6 +131,11 @@ class AskRequest(BaseModel):
     threshold: float = Field(0.0, ge=0, le=1, description="drop retrieved chunks scoring below this")
     strategy: Literal["vector", "keyword", "hybrid"] = "vector"
     rerank: bool = Field(False, description="re-score the best candidates with a cross-encoder")
+    dims: int = Field(config.EMBED_DIM, ge=32, le=config.EMBED_DIM,
+                      description="compare only the first N embedding numbers (Matryoshka truncation)")
+    system_prompt: str | None = Field(None, max_length=4000, description="replace the default RAG instructions")
+    model: str | None = Field(None, max_length=200, description="Ollama chat model; default from config")
+    max_tokens: int | None = Field(None, ge=16, le=4096, description="stop the answer after this many tokens")
 
     @field_validator("question")
     @classmethod
@@ -139,9 +145,13 @@ class AskRequest(BaseModel):
         return v.strip()
 
 
+DIMS = (64, 128, 256, 512, 768)  # Matryoshka prefixes nomic-embed-text was trained for
+
+
 class ChunkParams(BaseModel):
     chunk_size: int = Field(config.CHUNK_SIZE, ge=50, le=8000)
     overlap: int = Field(config.CHUNK_OVERLAP, ge=0)
+    mode: Literal["smart", "fixed", "sentence"] = "smart"
 
     @model_validator(mode="after")
     def overlap_smaller(self):
@@ -177,6 +187,16 @@ def health():
     return status
 
 
+@app.get("/api/models", tags=["info"])
+def list_models():
+    """Chat models installed in Ollama (embedding models left out). Pull more with `ollama pull <name>`."""
+    try:
+        names = ollama.list_models()
+    except Exception as e:  # Ollama down: the UI just shows the default
+        raise HTTPException(503, f"Ollama unavailable: {e}")
+    return {"default": config.LLM_MODEL, "models": [n for n in names if "embed" not in n]}
+
+
 @app.get("/api/config", tags=["info"])
 def get_config():
     """Models and default parameters, so the UI can pre-fill its controls."""
@@ -190,7 +210,10 @@ def get_config():
             "top_k": config.TOP_K,
             "temperature": config.TEMPERATURE,
             "threshold": 0.0,
+            "system_prompt": SYSTEM_RAG,
         },
+        "chunk_modes": list(MODES),
+        "dims_options": list(DIMS),
         "rerank_model": config.RERANK_MODEL,
         "strategies": list(retrieval.STRATEGIES),
         "supported_files": sorted(SUPPORTED),
@@ -243,7 +266,7 @@ def _ingest_events(files: list[tuple[str, Path]], params: ChunkParams) -> Iterat
         for i, (name, path) in enumerate(files, 1):
             yield {"step": "file", "ms": 0, "data": {"name": name, "index": i, "total": len(files)}}
             try:
-                for ev in pipeline.ingest_file(conn, path, params.chunk_size, params.overlap, name=name):
+                for ev in pipeline.ingest_file(conn, path, params.chunk_size, params.overlap, name=name, mode=params.mode):
                     yield ev
                     ok += ev["step"] == "store"
             except Exception as e:  # one bad file shouldn't stop the others
@@ -321,7 +344,7 @@ def ask(req: AskRequest):
     def events():
         with db.connect() as conn:
             yield from pipeline.answer(conn, req.question, req.top_k, req.use_rag, req.temperature, req.threshold,
-                                  req.strategy, req.rerank)
+                                  req.strategy, req.rerank, req.dims, req.system_prompt, req.model, req.max_tokens)
 
     return stream(events())
 
@@ -335,6 +358,7 @@ class RetrieveRequest(BaseModel):
     threshold: float = Field(0.0, ge=0, le=1)
     strategy: Literal["vector", "keyword", "hybrid"] = "vector"
     rerank: bool = False
+    dims: int = Field(config.EMBED_DIM, ge=32, le=config.EMBED_DIM)
 
     @field_validator("question")
     @classmethod
@@ -350,10 +374,10 @@ def retrieve(req: RetrieveRequest):
     t0 = time.perf_counter()
     qvec = ollama.embed([config.EMBED_QUERY_PREFIX + req.question])[0]
     with db.connect() as conn:
-        found, timings = retrieval.retrieve(conn, req.question, qvec, req.top_k, req.strategy, req.rerank)
+        found, timings = retrieval.retrieve(conn, req.question, qvec, req.top_k, req.strategy, req.rerank, dims=req.dims)
         hits = pipeline.mark_kept(found, req.threshold)
     return {"hits": hits, "threshold": req.threshold, "top_k": req.top_k, "strategy": req.strategy,
-            "rerank": req.rerank, "timings": timings, "ms": round((time.perf_counter() - t0) * 1000, 1)}
+            "rerank": req.rerank, "dims": req.dims, "timings": timings, "ms": round((time.perf_counter() - t0) * 1000, 1)}
 
 
 class MapRequest(BaseModel):
@@ -395,7 +419,7 @@ def chunk_preview(req: ChunkPreviewRequest):
         doc = db.get_document(conn, req.doc_id)
     if not doc:
         raise HTTPException(404, "document not found")
-    chunks = chunk_text(doc["content"], req.chunk_size, req.overlap)
+    chunks = chunk_text(doc["content"], req.chunk_size, req.overlap, req.mode)
     return {
         "total": len(doc["content"]),
         "chunks": [{"index": c.index, "start": c.start, "end": c.end, "chars": len(c.text)} for c in chunks],

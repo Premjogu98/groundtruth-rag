@@ -9,9 +9,10 @@
 import { useCallback, useRef, useState } from "react";
 import { api, type Hit, type MapPoint, type Message, type Strategy } from "../lib/api";
 import { streamEvents } from "../lib/sse";
+import { askBody, chunkBody, DEFAULTS, type SimSettings } from "./settings";
 
-export const TOP_K = 4;
-export const MIN_SCORE = 0.55;
+export const TOP_K = DEFAULTS.topK;
+export const MIN_SCORE = DEFAULTS.minScore;
 
 export interface SimChunk {
   index: number;
@@ -30,6 +31,7 @@ export interface SimDoc {
   chunks: SimChunk[];
   chunkSize?: number;
   overlap?: number;
+  chunkMode?: string;
   embedDone: number;
   embed?: { model: string; dims: number; samples: number[][] };
   documentId?: number;
@@ -44,6 +46,11 @@ export interface SimAnswer {
   embed?: { model: string; text: string; dims: number; sample: number[] };
   hits?: Hit[];
   strategy?: Strategy;
+  /** the settings this answer was produced with */
+  request?: ReturnType<typeof askBody>;
+  topK: number;
+  minScore: number;
+  timings?: Record<string, number>;
   query?: { x: number; y: number; z?: number };
   messages?: Message[];
   promptChars?: number;
@@ -85,7 +92,7 @@ export function useSimulation() {
           case "skip":
             throw new Error(`${name}: ${x.reason}`);
           case "chunk":
-            update({ chunks: x.chunks, text: rebuildText(x.chunks), chunkSize: x.chunk_size, overlap: x.overlap, ms: { ...d.ms, chunk: ev.ms } });
+            update({ chunks: x.chunks, text: rebuildText(x.chunks), chunkSize: x.chunk_size, overlap: x.overlap, chunkMode: x.mode, ms: { ...d.ms, chunk: ev.ms } });
             break;
           case "embed_progress":
             update({ embedDone: x.done });
@@ -109,24 +116,37 @@ export function useSimulation() {
   }, []);
 
   const upload = useCallback(
-    (file: File) => {
+    (file: File, s: SimSettings = DEFAULTS) => {
       const form = new FormData();
       form.append("files", file);
+      for (const [k, v] of Object.entries(chunkBody(s))) form.append(k, String(v));
       return ingest(file.name, "/api/ingest", { method: "POST", body: form });
     },
     [ingest],
   );
 
+  const json = (body: unknown): RequestInit => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
   const useSample = useCallback(
-    (name: string) => ingest(name, `/api/ingest/samples?name=${encodeURIComponent(name)}`, { method: "POST" }),
+    (name: string, s: SimSettings = DEFAULTS) => ingest(name, `/api/ingest/samples?name=${encodeURIComponent(name)}`, json(chunkBody(s))),
     [ingest],
   );
 
-  const ask = useCallback(async (question: string, strategy: Strategy = "hybrid") => {
+  /** Re-chunk and re-embed the current document with new settings (it gets a new id). */
+  const rechunk = useCallback(
+    (s: SimSettings) => {
+      if (!doc?.documentId) return;
+      return ingest(doc.name, `/api/documents/${doc.documentId}/rechunk`, json(chunkBody(s)));
+    },
+    [ingest, doc?.documentId, doc?.name],
+  );
+
+  const ask = useCallback(async (question: string, s: SimSettings = DEFAULTS) => {
+    const body = askBody(question, s);
     askAbort.current?.abort();
     const ctrl = new AbortController();
     askAbort.current = ctrl;
-    let a: SimAnswer = { question, running: true, tokens: "", ms: {} };
+    let a: SimAnswer = { question, running: true, tokens: "", ms: {}, request: body, topK: s.topK, minScore: s.minScore };
     setAnswer(a);
     const update = (patch: Partial<SimAnswer>) => {
       if (askAbort.current !== ctrl) return; // a newer question replaced this one
@@ -141,7 +161,7 @@ export function useSimulation() {
       const events = streamEvents("/api/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, top_k: TOP_K, threshold: MIN_SCORE, use_rag: true, strategy, rerank: false }),
+        body: JSON.stringify(body),
         signal: ctrl.signal,
       });
       for await (const ev of events) {
@@ -151,7 +171,7 @@ export function useSimulation() {
             update({ embed: x, ms: { ...a.ms, embed: ev.ms } });
             break;
           case "retrieve":
-            update({ hits: x.hits, strategy: x.strategy, ms: { ...a.ms, retrieve: ev.ms } });
+            update({ hits: x.hits, strategy: x.strategy, timings: x.timings, ms: { ...a.ms, retrieve: ev.ms } });
             break;
           case "prompt":
             update({ messages: x.messages, promptChars: x.chars, ms: { ...a.ms, prompt: ev.ms } });
@@ -179,5 +199,5 @@ export function useSimulation() {
     setAnswer(undefined);
   }, []);
 
-  return { doc, answer, upload, useSample, ask, clearAnswer };
+  return { doc, answer, upload, useSample, rechunk, ask, clearAnswer };
 }

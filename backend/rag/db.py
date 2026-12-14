@@ -50,19 +50,38 @@ def save_document(
     return doc_id
 
 
-def search(conn: psycopg.Connection, query_vec: list[float], k: int) -> list[dict]:
+def _vec_expr(dims: int | None) -> str:
+    """SQL for the stored vector, cut to its first `dims` numbers and re-normalised.
+
+    nomic-embed-text is a Matryoshka model: its leading dimensions carry most of the
+    meaning, so a shorter prefix is a smaller, faster, slightly less precise embedding.
+    The full 768 dims use the HNSW index; a shorter prefix is compared by a full scan."""
+    if not dims or dims >= config.EMBED_DIM:
+        return "c.embedding"
+    return f"l2_normalize(subvector(c.embedding, 1, {int(dims)}))"
+
+
+def truncate(vec: list[float], dims: int | None) -> list[float]:
+    if not dims or dims >= len(vec):
+        return vec
+    v = np.array(vec[:dims], dtype=np.float32)
+    return (v / (np.linalg.norm(v) or 1.0)).tolist()
+
+
+def search(conn: psycopg.Connection, query_vec: list[float], k: int, dims: int | None = None) -> list[dict]:
     """Nearest-neighbour search.
 
     `<=>` is pgvector's cosine DISTANCE (0 = same direction, 2 = opposite).
     We report similarity = 1 - distance, so higher = more relevant.
     """
-    q = np.array(query_vec, dtype=np.float32)
+    q = np.array(truncate(query_vec, dims), dtype=np.float32)
+    e = _vec_expr(dims)
     return conn.execute(
-        """SELECT c.id, d.name AS document, c.chunk_index, c.content,
+        f"""SELECT c.id, d.name AS document, c.chunk_index, c.content,
                   c.start_char, c.end_char,
-                  1 - (c.embedding <=> %s) AS score
+                  1 - ({e} <=> %s) AS score
              FROM chunks c JOIN documents d ON d.id = c.document_id
-            ORDER BY c.embedding <=> %s
+            ORDER BY {e} <=> %s
             LIMIT %s""",
         (q, q, k),
     ).fetchall()
@@ -96,14 +115,14 @@ def keyword_postings(conn: psycopg.Connection, tokens: list[str]) -> dict:
     return {"lexemes": lexemes, "n": stats["n"], "avgdl": float(stats["avgdl"]), "postings": postings}
 
 
-def chunks_by_ids(conn: psycopg.Connection, ids: list[int], query_vec: list[float]) -> list[dict]:
+def chunks_by_ids(conn: psycopg.Connection, ids: list[int], query_vec: list[float], dims: int | None = None) -> list[dict]:
     """Full chunk rows (with cosine similarity to the question) for the given ids."""
     if not ids:
         return []
-    q = np.array(query_vec, dtype=np.float32)
+    q = np.array(truncate(query_vec, dims), dtype=np.float32)
     return conn.execute(
-        """SELECT c.id, d.name AS document, c.chunk_index, c.content, c.start_char, c.end_char,
-                  1 - (c.embedding <=> %s) AS score
+        f"""SELECT c.id, d.name AS document, c.chunk_index, c.content, c.start_char, c.end_char,
+                  1 - ({_vec_expr(dims)} <=> %s) AS score
              FROM chunks c JOIN documents d ON d.id = c.document_id
             WHERE c.id = ANY(%s)""",
         (q, ids),

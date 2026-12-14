@@ -1,4 +1,5 @@
 import type { AppConfig, Health } from "../lib/api";
+import { setMode, useMode } from "../lib/mode";
 
 export type Tab = "sim" | "ask" | "compare" | "playground" | "map" | "evaluate" | "ingest" | "doc";
 
@@ -16,14 +17,16 @@ export function Header(props: { health?: Health; healthError?: string; config?: 
   const { health, healthError, config, tab, docName, onTab } = props;
   const loaded = (m: string) => health?.loaded.some((x) => x === m || x === `${m}:latest`);
   const modelOk = (m: string) => health?.models[m] === "ok";
+  const mode = useMode();
+  const adv = mode === "advanced";
   const tabs: { key: Tab; label: string; show: boolean }[] = [
     { key: "sim", label: "▶ Simulation", show: true },
     { key: "ask", label: "Ask", show: true },
-    { key: "compare", label: "Compare", show: true },
-    { key: "playground", label: "Playground", show: true },
-    { key: "map", label: "Map", show: true },
-    { key: "evaluate", label: "Evaluate", show: true },
-    { key: "ingest", label: "Ingest", show: true },
+    { key: "compare", label: "Compare", show: adv },
+    { key: "playground", label: "Playground", show: adv },
+    { key: "map", label: "Map", show: adv },
+    { key: "evaluate", label: "Evaluate", show: adv },
+    { key: "ingest", label: "Ingest", show: adv },
     { key: "doc", label: docName ?? "Document", show: !!docName },
   ];
 
@@ -37,6 +40,21 @@ export function Header(props: { health?: Health; healthError?: string; config?: 
           <div className="font-semibold text-slate-900">groundtruth-rag</div>
           <div className="text-xs text-slate-500">watch retrieval-augmented generation, step by step</div>
         </div>
+      </div>
+
+      <div className="flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-sm" role="group" aria-label="Learning mode">
+        {(["beginner", "advanced"] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={mode === m}
+            title={m === "beginner" ? "Guided: the simulation and Ask, with sensible defaults" : "Every tab, plus developer controls on each step"}
+            onClick={() => setMode(m)}
+            className={`rounded-md px-3 py-1 font-medium transition ${mode === m ? (m === "advanced" ? "bg-indigo-600 text-white shadow-sm" : "bg-white text-slate-900 shadow-sm") : "text-slate-500 hover:text-slate-800"}`}
+          >
+            {m === "beginner" ? "Beginner" : "Advanced"}
+          </button>
+        ))}
       </div>
 
       <nav className="flex gap-1">

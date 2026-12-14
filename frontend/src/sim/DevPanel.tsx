@@ -1,0 +1,402 @@
+/**
+ * Advanced mode: the knobs and raw numbers behind each Simulation step.
+ *
+ * Indexing settings (chunk size, overlap, mode) apply to the next upload or to "Re-chunk";
+ * query settings (strategy, top-k, min score, rerank, dimensions, model, temperature,
+ * max tokens, system prompt) apply to the next question or to "Re-run".
+ */
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import type { AppConfig, Strategy } from "../lib/api";
+import { askBody, CHUNK_MODES, chunkBody, DEFAULTS, DIMS, type ChunkMode, type SimSettings } from "./settings";
+import type { SimAnswer, SimDoc } from "./useSimulation";
+
+interface Props {
+  step: number;
+  settings: SimSettings;
+  onChange: (p: Partial<SimSettings>) => void;
+  onReset: () => void;
+  doc?: SimDoc;
+  answer?: SimAnswer;
+  config?: AppConfig;
+  onRechunk: () => void;
+  onRerun: () => void;
+}
+
+export function DevPanel(p: Props) {
+  const { step } = p;
+  const body = (() => {
+    switch (step) {
+      case 0: return <ChunkControls {...p} note="Applies to the next file or sample you load." />;
+      case 1: return <TextStats doc={p.doc} />;
+      case 2: return <><ChunkStats doc={p.doc} /><ChunkControls {...p} rechunk /></>;
+      case 3: return <EmbedInfo {...p} />;
+      case 4: return <StoreInfo doc={p.doc} dims={p.settings.dims} />;
+      case 5: return <RetrievalControls {...p} />;
+      case 6: return <><QueryInfo answer={p.answer} /><DimsControl {...p} /><Rerun {...p} /></>;
+      case 7: return <><HitTable answer={p.answer} /><RetrievalControls {...p} compact /><Rerun {...p} /></>;
+      case 8: return <><PromptEditor {...p} /><Rerun {...p} /></>;
+      case 9: return <><GenerationControls {...p} /><Rerun {...p} /></>;
+      case 10: return <ExportRun {...p} />;
+      default: return null;
+    }
+  })();
+  return (
+    <section className="dev" aria-label="Developer controls">
+      <header className="dev__head">
+        <span className="dev__badge">Advanced</span>
+        <span>Developer controls</span>
+        <button type="button" className="dev__link" onClick={p.onReset} title="Put every setting back to its default">
+          Reset all
+        </button>
+      </header>
+      {body}
+    </section>
+  );
+}
+
+/* ---------------------------------------------------------------- building blocks */
+
+function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <label className="dev__field">
+      <span className="dev__label">{label}</span>
+      {children}
+      {hint && <span className="dev__hint">{hint}</span>}
+    </label>
+  );
+}
+
+function Slider(props: { label: string; value: number; min: number; max: number; step: number; fmt?: (v: number) => string; hint?: ReactNode; onChange: (v: number) => void }) {
+  const { label, value, min, max, step, fmt = String, hint, onChange } = props;
+  return (
+    <Field label={`${label}: ${fmt(value)}`} hint={hint}>
+      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} aria-label={label} />
+    </Field>
+  );
+}
+
+function Seg<T extends string | number>({ label, value, options, onChange, hint }: { label: string; value: T; options: { v: T; label: string; tip?: string }[]; onChange: (v: T) => void; hint?: ReactNode }) {
+  return (
+    <div className="dev__field">
+      <span className="dev__label">{label}</span>
+      <div className="dev__seg" role="group" aria-label={label}>
+        {options.map((o) => (
+          <button key={String(o.v)} type="button" title={o.tip} aria-pressed={value === o.v} className={value === o.v ? "is-on" : ""} onClick={() => onChange(o.v)}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+      {hint && <span className="dev__hint">{hint}</span>}
+    </div>
+  );
+}
+
+function Stats({ items }: { items: [string, ReactNode][] }) {
+  return (
+    <dl className="dev__stats">
+      {items.map(([k, v]) => (
+        <div key={k}>
+          <dt>{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+const changed = (s: SimSettings, keys: (keyof SimSettings)[]) => keys.some((k) => s[k] !== DEFAULTS[k]);
+
+/* ---------------------------------------------------------------- indexing */
+
+function ChunkControls({ settings: s, onChange, doc, onRechunk, rechunk, note }: Props & { rechunk?: boolean; note?: string }) {
+  const same = doc && doc.chunkSize === s.chunkSize && doc.overlap === s.overlap && (doc.chunkMode ?? "smart") === s.chunkMode;
+  return (
+    <div className="dev__group">
+      <h3>Chunking</h3>
+      <Seg<ChunkMode>
+        label="Mode"
+        value={s.chunkMode}
+        options={(Object.keys(CHUNK_MODES) as ChunkMode[]).map((m) => ({ v: m, label: m[0].toUpperCase() + m.slice(1), tip: CHUNK_MODES[m] }))}
+        onChange={(v) => onChange({ chunkMode: v })}
+        hint={CHUNK_MODES[s.chunkMode]}
+      />
+      <Slider label="Chunk size" value={s.chunkSize} min={100} max={3000} step={50} fmt={(v) => `${v} chars`} onChange={(v) => onChange({ chunkSize: v })}
+        hint="Smaller = sharper vectors but less context each; larger = more context, blurrier match." />
+      <Slider label="Overlap" value={s.overlap} min={0} max={Math.min(600, s.chunkSize - 10)} step={10} fmt={(v) => `${v} chars`} onChange={(v) => onChange({ overlap: v })}
+        hint="Repeats the end of one chunk at the start of the next, so a fact on a boundary isn't cut in half." />
+      {note && <p className="dev__note">{note}</p>}
+      {rechunk && (
+        <div className="dev__actions">
+          <button type="button" className="btn btn--primary" disabled={!doc?.documentId || doc.running || same} onClick={onRechunk}>
+            {doc?.running ? "Re-chunking…" : "Re-chunk this document"}
+          </button>
+          <span className="dev__hint">{same ? "These are the settings this document was chunked with." : "Re-splits and re-embeds it with the settings above."}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TextStats({ doc }: { doc?: SimDoc }) {
+  const t = doc?.text ?? "";
+  const words = useMemo(() => (t.match(/\S+/g) ?? []).length, [t]);
+  const lines = useMemo(() => t.split("\n").length, [t]);
+  return (
+    <div className="dev__group">
+      <h3>Parsed text</h3>
+      <Stats items={[
+        ["Characters", (doc?.chars ?? 0).toLocaleString()],
+        ["Words", words.toLocaleString()],
+        ["Lines", lines.toLocaleString()],
+        ["≈ Tokens", Math.round((doc?.chars ?? 0) / 4).toLocaleString()],
+        ["Parse time", `${doc?.ms.parse ?? "–"} ms`],
+      ]} />
+      <p className="dev__note">Tokens are estimated at 4 characters each. A model's context window is counted in tokens, which is why whole documents are split into chunks.</p>
+    </div>
+  );
+}
+
+function ChunkStats({ doc }: { doc?: SimDoc }) {
+  const sizes = (doc?.chunks ?? []).map((c) => c.chars);
+  if (!sizes.length) return null;
+  const min = Math.min(...sizes), max = Math.max(...sizes);
+  const avg = Math.round(sizes.reduce((a, b) => a + b, 0) / sizes.length);
+  const bins = 10;
+  const w = Math.max(1, (max - min) / bins);
+  const hist = Array.from({ length: bins }, (_, i) => sizes.filter((v) => Math.min(bins - 1, Math.floor((v - min) / w)) === i).length);
+  const top = Math.max(...hist);
+  return (
+    <div className="dev__group">
+      <h3>This document's chunks</h3>
+      <Stats items={[
+        ["Chunks", sizes.length.toLocaleString()],
+        ["Mode", doc?.chunkMode ?? "smart"],
+        ["Size / overlap", `${doc?.chunkSize} / ${doc?.overlap}`],
+        ["Min · avg · max", `${min} · ${avg} · ${max}`],
+      ]} />
+      <div className="dev__hist" aria-label="Chunk size distribution">
+        {hist.map((n, i) => (
+          <i key={i} style={{ height: `${(n / top) * 100}%` }} title={`${Math.round(min + i * w)}–${Math.round(min + (i + 1) * w)} chars: ${n}`} />
+        ))}
+      </div>
+      <div className="dev__histaxis"><span>{min} chars</span><span>{max} chars</span></div>
+    </div>
+  );
+}
+
+function DimsControl({ settings: s, onChange }: Props) {
+  return (
+    <Seg<number>
+      label="Embedding dimensions used for search"
+      value={s.dims}
+      options={DIMS.map((d) => ({ v: d, label: String(d) }))}
+      onChange={(v) => onChange({ dims: v })}
+      hint={s.dims === 768
+        ? "All 768 numbers, searched with the HNSW index."
+        : `Only the first ${s.dims} of 768 numbers (Matryoshka truncation): ${Math.round((s.dims / 768) * 100)}% of the storage, a little less precise. Scores rise and bunch together as dimensions drop.`}
+    />
+  );
+}
+
+function EmbedInfo(p: Props) {
+  const v = p.doc?.embed?.samples?.[0] ?? [];
+  return (
+    <div className="dev__group">
+      <h3>Embeddings</h3>
+      <Stats items={[
+        ["Model", p.doc?.embed?.model ?? p.config?.embed_model ?? "–"],
+        ["Dimensions", p.doc?.embed?.dims ?? 768],
+        ["Vectors", (p.doc?.chunks.length ?? 0).toLocaleString()],
+        ["Embed time", `${p.doc?.ms.embed ?? "–"} ms`],
+      ]} />
+      {v.length > 0 && <p className="dev__mono">chunk #0 → [{v.map((x) => x.toFixed(3)).join(", ")}, … {(p.doc?.embed?.dims ?? 768) - v.length} more]</p>}
+      <DimsControl {...p} />
+    </div>
+  );
+}
+
+function StoreInfo({ doc, dims }: { doc?: SimDoc; dims: number }) {
+  return (
+    <div className="dev__group">
+      <h3>Vector database</h3>
+      <Stats items={[
+        ["Engine", "PostgreSQL + pgvector"],
+        ["Index", "HNSW, cosine distance"],
+        ["Rows in DB", (doc?.points.length ?? 0).toLocaleString()],
+        ["Search dims", dims === 768 ? "768 (indexed)" : `${dims} (full scan)`],
+      ]} />
+      <p className="dev__mono">SELECT … , 1 - (embedding {"<=>"} $query) AS score FROM chunks ORDER BY embedding {"<=>"} $query LIMIT k;</p>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- retrieval */
+
+const STRATS: { v: Strategy; label: string; tip: string }[] = [
+  { v: "vector", label: "Vector", tip: "Embeddings: finds meaning and paraphrases" },
+  { v: "keyword", label: "Keyword", tip: "BM25: finds exact words and codes" },
+  { v: "hybrid", label: "Hybrid", tip: "Both, merged with Reciprocal Rank Fusion" },
+];
+
+function RetrievalControls(p: Props & { compact?: boolean }) {
+  const { settings: s, onChange } = p;
+  return (
+    <div className="dev__group">
+      <h3>Retrieval{changed(s, ["strategy", "topK", "minScore", "rerank", "dims"]) && <em> · customised</em>}</h3>
+      <Seg<Strategy> label="Search strategy" value={s.strategy} options={STRATS} onChange={(v) => onChange({ strategy: v })} />
+      <Slider label="Top-k" value={s.topK} min={1} max={10} step={1} onChange={(v) => onChange({ topK: v })} hint="How many chunks the search returns." />
+      <Slider label="Minimum score" value={s.minScore} min={0} max={0.9} step={0.05} fmt={(v) => v.toFixed(2)} onChange={(v) => onChange({ minScore: v })}
+        hint="Chunks below this cosine similarity are dropped before the prompt. 0 keeps everything." />
+      <label className="dev__check">
+        <input type="checkbox" checked={s.rerank} onChange={(e) => onChange({ rerank: e.target.checked })} />
+        <span>Rerank with a cross-encoder <span className="dev__hint">(reads question and chunk together; slower, more accurate order)</span></span>
+      </label>
+      {!p.compact && <DimsControl {...p} />}
+    </div>
+  );
+}
+
+function QueryInfo({ answer }: { answer?: SimAnswer }) {
+  if (!answer?.embed) return null;
+  return (
+    <div className="dev__group">
+      <h3>Query vector</h3>
+      <Stats items={[["Embedded text", <code key="t">{answer.embed.text}</code>], ["Search dims", answer.embed.dims], ["Embed time", `${answer.ms.embed ?? "–"} ms`]]} />
+      <p className="dev__mono">[{answer.embed.sample.map((x) => x.toFixed(3)).join(", ")}, …]</p>
+    </div>
+  );
+}
+
+function HitTable({ answer }: { answer?: SimAnswer }) {
+  const hits = answer?.hits ?? [];
+  if (!hits.length) return null;
+  const num = (v?: number | null, d = 3) => (v == null ? "–" : v.toFixed(d));
+  return (
+    <div className="dev__group">
+      <h3>Ranking details{answer?.timings && <em> · {Object.entries(answer.timings).map(([k, v]) => `${k.replace("_ms", "")} ${v} ms`).join(" · ")}</em>}</h3>
+      <div className="dev__tablewrap">
+        <table className="dev__table">
+          <thead>
+            <tr><th>#</th><th>Chunk</th><th>Cosine</th><th>Vec rank</th><th>KW rank</th><th>BM25</th><th>RRF</th><th>Rerank</th><th>Used</th></tr>
+          </thead>
+          <tbody>
+            {hits.map((h) => (
+              <tr key={h.id} className={h.kept ? "" : "is-dropped"}>
+                <td>{h.rank}</td>
+                <td title={h.content.slice(0, 200)}>{h.document.length > 18 ? h.document.slice(0, 16) + "…" : h.document} #{h.chunk_index}</td>
+                <td>{num(h.score)}</td>
+                <td>{h.vector_rank ?? "–"}</td>
+                <td>{h.keyword_rank ?? "–"}</td>
+                <td>{num(h.keyword_score, 2)}</td>
+                <td>{num(h.fused_score, 4)}</td>
+                <td>{num(h.rerank_score, 2)}</td>
+                <td>{h.kept ? "✓" : "✗"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- generation */
+
+function PromptEditor({ settings: s, onChange, config, answer }: Props) {
+  const def = config?.defaults.system_prompt ?? "";
+  const value = s.systemPrompt ?? def;
+  const sent = answer?.messages?.map((m) => m.content).join("\n\n") ?? "";
+  return (
+    <div className="dev__group">
+      <h3>System prompt{s.systemPrompt && <em> · customised</em>}</h3>
+      <textarea className="dev__textarea" rows={7} value={value} maxLength={4000} onChange={(e) => onChange({ systemPrompt: e.target.value === def ? null : e.target.value })} aria-label="System prompt" />
+      <div className="dev__actions">
+        <button type="button" className="btn" disabled={!s.systemPrompt} onClick={() => onChange({ systemPrompt: null })}>Use the default</button>
+        <span className="dev__hint">The retrieved chunks and the question are added after it as the user message.</span>
+      </div>
+      {sent && <Stats items={[["Prompt sent", `${sent.length.toLocaleString()} chars`], ["≈ Tokens", Math.round(sent.length / 4).toLocaleString()]]} />}
+    </div>
+  );
+}
+
+function GenerationControls({ settings: s, onChange, config, answer }: Props) {
+  const [models, setModels] = useState<string[]>([]);
+  useEffect(() => {
+    fetch("/api/models").then((r) => (r.ok ? r.json() : { models: [] })).then((m) => setModels(m.models ?? []), () => setModels([]));
+  }, []);
+  const def = config?.llm_model ?? "default";
+  return (
+    <div className="dev__group">
+      <h3>Generation{changed(s, ["model", "temperature", "maxTokens"]) && <em> · customised</em>}</h3>
+      <Field label="Model" hint={<>Installed Ollama chat models. Add more with <code>docker exec groundtruth-ollama ollama pull &lt;name&gt;</code>.</>}>
+        <select value={s.model ?? ""} onChange={(e) => onChange({ model: e.target.value || null })} aria-label="Model">
+          <option value="">{def} (default)</option>
+          {models.filter((m) => m !== def).map((m) => <option key={m} value={m}>{m}</option>)}
+        </select>
+      </Field>
+      <Slider label="Temperature" value={s.temperature} min={0} max={1.5} step={0.1} fmt={(v) => v.toFixed(1)} onChange={(v) => onChange({ temperature: v })}
+        hint="0 = the most likely word every time (best for facts); higher = more varied wording." />
+      <Slider label="Max answer tokens" value={s.maxTokens ?? 0} min={0} max={1024} step={16} fmt={(v) => (v ? String(v) : "no limit")} onChange={(v) => onChange({ maxTokens: v >= 16 ? v : null })}
+        hint="Stops the answer after this many tokens." />
+      {answer?.stats && (
+        <Stats items={[
+          ["Model", answer.stats.model],
+          ["Prompt tokens", answer.stats.prompt_tokens],
+          ["Answer tokens", answer.stats.output_tokens],
+          ["Speed", `${answer.stats.tokens_per_sec ?? "–"} tok/s`],
+        ]} />
+      )}
+    </div>
+  );
+}
+
+function Rerun({ answer, onRerun }: Props) {
+  if (!answer) return null;
+  return (
+    <div className="dev__actions">
+      <button type="button" className="btn btn--primary" disabled={answer.running} onClick={onRerun}>
+        {answer.running ? "Running…" : "Re-run this question with these settings"}
+      </button>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- export */
+
+function ExportRun({ settings, doc, answer }: Props) {
+  const [copied, setCopied] = useState("");
+  const req = answer?.request ?? askBody(answer?.question ?? "Your question", settings);
+  const curl = `curl -N http://localhost:8000/api/ask \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(req).replace(/'/g, "'\\''")}'`;
+  const copy = (label: string, text: string) => navigator.clipboard?.writeText(text).then(() => setCopied(label), () => undefined);
+  const download = () => {
+    const trace = {
+      exported_at: new Date().toISOString(),
+      settings,
+      document: doc && { name: doc.name, id: doc.documentId, chars: doc.chars, chunking: { ...chunkBody(settings), used: { chunk_size: doc.chunkSize, overlap: doc.overlap, mode: doc.chunkMode } }, chunks: doc.chunks.length, timings_ms: doc.ms },
+      request: req,
+      retrieval: answer?.hits?.map(({ content, ...h }) => ({ ...h, preview: content.slice(0, 160) })),
+      prompt: answer?.messages,
+      answer: answer?.answer,
+      stats: answer?.stats,
+      timings_ms: answer?.ms,
+    };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(trace, null, 2)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `rag-run-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  return (
+    <div className="dev__group">
+      <h3>Reproduce this run</h3>
+      <p className="dev__note">The exact request the Simulation sent. Run it in a terminal to get the same event stream.</p>
+      <pre className="dev__code">{curl}</pre>
+      <div className="dev__actions">
+        <button type="button" className="btn" onClick={() => copy("curl", curl)}>{copied === "curl" ? "Copied ✓" : "Copy cURL"}</button>
+        <button type="button" className="btn btn--primary" disabled={!answer} onClick={download}>Download run (JSON)</button>
+      </div>
+      <p className="dev__note">The JSON has the settings, the document's chunking, every retrieved chunk with its scores, the full prompt, the answer and all timings.</p>
+    </div>
+  );
+}

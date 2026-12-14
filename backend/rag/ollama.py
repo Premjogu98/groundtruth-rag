@@ -62,15 +62,16 @@ def embed(texts: list[str]) -> list[list[float]]:
     return _check(r.json())["embeddings"]
 
 
-def chat_stream(messages: list[dict], temperature: float) -> Iterator[dict]:
+def chat_stream(messages: list[dict], temperature: float, model: str | None = None,
+                max_tokens: int | None = None) -> Iterator[dict]:
     """Yields chunks like {"message": {"content": "tok"}, "done": false}.
     The final chunk has done=true plus token counts and timings."""
     yield from _stream(
         "/api/chat",
         {
-            "model": config.LLM_MODEL,
+            "model": model or config.LLM_MODEL,
             "messages": messages,
             "stream": True,
-            "options": {"temperature": temperature},
+            "options": {"temperature": temperature, **({"num_predict": max_tokens} if max_tokens else {})},
         },
     )

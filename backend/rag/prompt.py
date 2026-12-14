@@ -22,10 +22,10 @@ def format_context(hits: list[dict]) -> str:
     )
 
 
-def build_messages(question: str, hits: list[dict]) -> list[dict]:
+def build_messages(question: str, hits: list[dict], system: str | None = None) -> list[dict]:
     user = f"Context:\n{format_context(hits)}\n\nQuestion: {question}"
     return [
-        {"role": "system", "content": SYSTEM_RAG},
+        {"role": "system", "content": system or SYSTEM_RAG},
         {"role": "user", "content": user},
     ]
 

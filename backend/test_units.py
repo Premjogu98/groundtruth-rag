@@ -85,5 +85,21 @@ ch = chunk_text(text, 200, 40)
 check("every chunk within the size limit", all(len(c.text) <= 200 for c in ch), f"{len(ch)} chunks")
 check("chunks overlap", all(ch[i + 1].start < ch[i].end for i in range(len(ch) - 1)))
 
+print("chunk modes")
+doc = "First sentence here. Second one follows! A third? " * 30 + "\n\nNew paragraph with more words. " * 20
+for mode in ("smart", "fixed", "sentence"):
+    ch = chunk_text(doc, 200, 40, mode)
+    check(f"{mode}: within size", all(len(c.text) <= 200 for c in ch), f"{len(ch)} chunks")
+    check(f"{mode}: offsets point at the text", all(doc[c.start:c.end] == c.text for c in ch))
+    check(f"{mode}: covers the end", ch[-1].end >= len(doc.rstrip()) - 1)
+fx = chunk_text("abcdefghij" * 10, 30, 10, "fixed")
+check("fixed cuts exactly every size-overlap chars", [c.start for c in fx[:3]] == [0, 20, 40])
+st = chunk_text(doc, 200, 40, "sentence")
+check("sentence chunks end on a sentence end", all(c.text[-1] in ".!?" for c in st[:-1]), str([c.text[-12:] for c in st[:3]]))
+try:
+    chunk_text(doc, 200, 40, "nope"); check("unknown mode rejected", False)
+except ValueError:
+    check("unknown mode rejected", True)
+
 print(f"\n{'ALL PASSED' if not failures else f'{failures} FAILED'}")
 sys.exit(1 if failures else 0)

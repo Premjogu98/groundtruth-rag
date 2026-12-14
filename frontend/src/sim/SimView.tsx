@@ -9,6 +9,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { api, type AppConfig, type Hit, type Strategy } from "../lib/api";
 import { World3D, answerWords, wordsArrived } from "./world3d";
 import { MIN_SCORE, TOP_K, useSimulation, type SimAnswer, type SimDoc } from "./useSimulation";
+import { effective, useSimSettings } from "./settings";
+import { DevPanel } from "./DevPanel";
+import { useMode } from "../lib/mode";
 import { Glossary, GlossaryButton, useVisited } from "./glossary";
 import "./sim.css";
 
@@ -91,8 +94,8 @@ const STEPS: Step[] = [
   {
     phase: 2, name: "Search",
     title: "Find the closest chunks",
-    story: <>The question lands in the library as a glowing point. The database finds the <b>{TOP_K} closest</b> chunks. Gold lines go to chunks close enough to use; grey lines go to chunks below the minimum score, which are dropped.</>,
-    hood: <>Closeness is cosine similarity (1.0 = same direction). pgvector computes it with the <code>&lt;=&gt;</code> operator. Chunks scoring under {MIN_SCORE} never reach the model. The Ask tab also offers keyword (BM25), hybrid and reranked search.</>,
+    story: <>The question lands in the library as a glowing point. The database finds the <b>top-k closest</b> chunks ({TOP_K} by default). Gold lines go to chunks close enough to use; grey lines go to chunks below the minimum score, which are dropped.</>,
+    hood: <>Closeness is cosine similarity (1.0 = same direction). pgvector computes it with the <code>&lt;=&gt;</code> operator. Chunks under the minimum score ({MIN_SCORE} by default) never reach the model. The Ask tab also offers keyword (BM25), hybrid and reranked search.</>,
   },
   {
     phase: 2, name: "Augment",
@@ -183,7 +186,7 @@ function caption(step: number, doc?: SimDoc, answer?: SimAnswer): ReactNode {
     case 4: return <><b>{n} points</b> stored. Close points = similar meaning. <span className="muted">Drag to look around.</span></>;
     case 5: return <>Ask a question below.</>;
     case 6: return <>"{answer?.question}" becomes {answer?.embed?.dims ?? 768} numbers too.</>;
-    case 7: return <>{answer?.strategy === "hybrid" ? <><b>Hybrid search</b> (meaning + exact words) finds the </> : <>The question (red) finds its </>}<b>{TOP_K} best</b> chunks. <b>{kept}</b> are close enough (gold).</>;
+    case 7: return <>{answer?.strategy === "hybrid" ? <><b>Hybrid search</b> (meaning + exact words) finds the </> : <>The question (red) finds its </>}<b>{answer?.topK ?? TOP_K} best</b> chunks. <b>{kept}</b> are close enough (gold).</>;
     case 8: return <>Rules + {kept} chunk{kept === 1 ? "" : "s"} + the question go on one note.</>;
     case 9: return <>{answer?.stats?.model ?? "The LLM"} writes the answer word by word.</>;
     default:
@@ -265,15 +268,16 @@ export function SimView({ active = true, config, onChanged }: { active?: boolean
 
   const s = STEPS[step];
 
-  const [strategy, setStrategy] = useState<Strategy>(() => (localStorage.getItem("groundtruth-rag:sim-strategy") === "vector" ? "vector" : "hybrid"));
-  const pickStrategy = (v: Strategy) => {
-    setStrategy(v);
-    localStorage.setItem("groundtruth-rag:sim-strategy", v);
-  };
+  const mode = useMode();
+  const advanced = mode === "advanced";
+  const [settings, setSettings, resetSettings] = useSimSettings();
+  const eff = effective(settings, advanced);
+  const strategy = settings.strategy;
+  const pickStrategy = (v: Strategy) => setSettings({ strategy: v });
   const ask = (q: string) => {
     const question = q.trim();
     if (!question) return;
-    sim.ask(question, strategy);
+    sim.ask(question, eff);
     setStep(6);
   };
 
@@ -331,8 +335,21 @@ export function SimView({ active = true, config, onChanged }: { active?: boolean
                 <p>{s.hood}</p>
               </details>
             </div>
+            {advanced && active && (
+              <DevPanel
+                step={step}
+                settings={settings}
+                onChange={setSettings}
+                onReset={resetSettings}
+                doc={doc}
+                answer={answer}
+                config={config}
+                onRechunk={() => sim.rechunk(settings)}
+                onRerun={() => answer && sim.ask(answer.question, settings)}
+              />
+            )}
 
-          {step === 0 && <UploadAction doc={doc} samples={samples} config={config} onFile={sim.upload} onSample={sim.useSample} inputRef={fileRef} />}
+          {step === 0 && <UploadAction doc={doc} samples={samples} config={config} onFile={(f) => sim.upload(f, eff)} onSample={(n) => sim.useSample(n, eff)} inputRef={fileRef} />}
           {step === 5 && <AskAction doc={doc} current={answer?.question} onAsk={ask} strategy={strategy} onStrategy={pickStrategy} />}
           {step === 10 && (
             <div className="chips">
@@ -593,7 +610,7 @@ function Inspector({ step, doc, answer }: { step: number; doc?: SimDoc; answer?:
     return (
       <>
         <p className="muted">
-          Top {TOP_K} by cosine similarity in {answer.ms.retrieve} ms. {kept} of {hits.length} scored at least {MIN_SCORE} and go to the prompt.
+          Top {answer.topK} by {answer.strategy ?? "vector"} search in {answer.ms.retrieve} ms. {kept} of {hits.length} scored at least {answer.minScore} and go to the prompt.
         </p>
         {hits.map((h, i) => (
           <div key={h.id} className={`row ${h.kept ? "is-hit" : "is-dropped"}`} style={{ ["--i" as string]: i }}>
@@ -670,7 +687,7 @@ function Inspector({ step, doc, answer }: { step: number; doc?: SimDoc; answer?:
         <div className="pill warn">
           {kept.length
             ? "The retrieved chunks don't contain the answer, so the model says it doesn't know instead of guessing."
-            : `No chunk scored ${MIN_SCORE} or more, so the model got no context and says it doesn't know instead of guessing.`}
+            : `No chunk scored ${answer?.minScore ?? MIN_SCORE} or more, so the model got no context and says it doesn't know instead of guessing.`}
         </div>
       ) : cited.size ? (
         <div className="pill good">✓ Answer cites {cited.size} source{cited.size > 1 ? "s" : ""} from your documents</div>
@@ -879,10 +896,10 @@ function ChunkViewer(props: { doc: SimDoc; answer?: SimAnswer; index: number; on
             )}
             {hit ? (
               <p className={hit.kept ? "pill good" : "pill warn"}>
-                Search rank {rank} for "{answer?.question}": similarity {hit.score.toFixed(2)} · {hit.kept ? "sent to the model" : `below ${MIN_SCORE}, dropped`}
+                Search rank {rank} for "{answer?.question}": similarity {hit.score.toFixed(2)} · {hit.kept ? "sent to the model" : `below ${answer?.minScore ?? MIN_SCORE}, dropped`}
               </p>
             ) : answer?.hits ? (
-              <p className="muted">Not among the {TOP_K} closest chunks for "{answer.question}".</p>
+              <p className="muted">Not among the {answer.topK} closest chunks for "{answer.question}".</p>
             ) : null}
           </section>
         </div>

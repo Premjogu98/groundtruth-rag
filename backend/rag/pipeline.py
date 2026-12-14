@@ -46,6 +46,7 @@ def ingest_file(
     chunk_size: int = config.CHUNK_SIZE,
     overlap: int = config.CHUNK_OVERLAP,
     name: str | None = None,
+    mode: str = "smart",
 ) -> Iterator[Event]:
     """`name` overrides the document name (used for uploads, which live in a temp dir)."""
     doc_name = name or path.name
@@ -61,10 +62,10 @@ def ingest_file(
 
     # 2. CHUNK: text -> overlapping pieces
     t0 = time.perf_counter()
-    chunks = chunk_text(text, chunk_size, overlap)
+    chunks = chunk_text(text, chunk_size, overlap, mode)
     yield _event(
         "chunk", t0,
-        count=len(chunks), chunk_size=chunk_size, overlap=overlap,
+        count=len(chunks), chunk_size=chunk_size, overlap=overlap, mode=mode,
         chunks=[{**c.to_dict(), "chars": len(c.text), "preview": _preview(c.text, 80)} for c in chunks],
     )
 
@@ -101,6 +102,10 @@ def answer(
     threshold: float = 0.0,
     strategy: str = "vector",
     use_rerank: bool = False,
+    dims: int | None = None,
+    system_prompt: str | None = None,
+    model: str | None = None,
+    max_tokens: int | None = None,
 ) -> Iterator[Event]:
     t_total = time.perf_counter()
     kept: list[dict] = []  # the hits that actually go into the prompt
@@ -112,21 +117,21 @@ def answer(
         qvec = ollama.embed([embedded_text])[0]
         yield _event(
             "embed_query", t0,
-            model=config.EMBED_MODEL, text=embedded_text, dims=len(qvec),
+            model=config.EMBED_MODEL, text=embedded_text, dims=dims or len(qvec), full_dims=len(qvec),
             sample=[round(x, 4) for x in qvec[:8]],
         )
 
         # 2. RETRIEVE: find the chunks whose vectors point the same way
         t0 = time.perf_counter()
-        found, timings = retrieval.retrieve(conn, question, qvec, top_k, strategy, use_rerank)
+        found, timings = retrieval.retrieve(conn, question, qvec, top_k, strategy, use_rerank, dims=dims)
         hits = mark_kept(found, threshold)
         kept = [h for h in hits if h["kept"]]
-        yield _event("retrieve", t0, top_k=top_k, threshold=threshold, strategy=strategy,
+        yield _event("retrieve", t0, top_k=top_k, threshold=threshold, strategy=strategy, dims=dims or config.EMBED_DIM,
                      rerank=use_rerank, timings=timings, hits=hits)
 
         # 3. AUGMENT: paste the chunks that passed the threshold into the prompt
         t0 = time.perf_counter()
-        messages = build_messages(question, kept)
+        messages = build_messages(question, kept, system_prompt)
     else:
         t0 = time.perf_counter()
         messages = build_messages_no_rag(question)
@@ -136,7 +141,7 @@ def answer(
     t0 = time.perf_counter()
     parts: list[str] = []
     final: dict = {}
-    for msg in ollama.chat_stream(messages, temperature):
+    for msg in ollama.chat_stream(messages, temperature, model, max_tokens):
         token = msg.get("message", {}).get("content", "")
         if token:
             parts.append(token)
@@ -148,7 +153,7 @@ def answer(
     eval_secs = final.get("eval_duration", 0) / 1e9
     yield _event(
         "generate", t0,
-        model=config.LLM_MODEL,
+        model=model or config.LLM_MODEL,
         answer="".join(parts),
         prompt_tokens=final.get("prompt_eval_count", 0),
         output_tokens=eval_count,
