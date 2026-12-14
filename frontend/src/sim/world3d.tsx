@@ -1718,7 +1718,8 @@ function Shreds({ words }: { words: string[] }) {
       const show = !clock.reduced && p >= 0 && i < words.length;
       g.visible = show;
       const sp = spans.current[i];
-      if (sp) sp.style.visibility = show && p > 0.1 && p < 0.68 ? "visible" : "hidden";
+      // label every other strip, and only mid-flight, so the words never pile up on each other
+      if (sp) sp.style.visibility = show && i % 2 === 0 && p > 0.26 && p < 0.66 ? "visible" : "hidden";
       if (!show) return;
       const off = ((i % 5) - 2) * 0.2; // strips leave side by side across the slot
       const lane = ((i % 5) - 2) * 0.12; // and go in side by side

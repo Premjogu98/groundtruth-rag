@@ -45,7 +45,7 @@ with sync_playwright() as p:
     title = sim.locator(".panel h1")
     nxt = sim.get_by_role("button", name=re.compile(r"^(Next|Ask a question) →$"))
     page.goto(URL)
-    page.evaluate("localStorage.removeItem('groundtruth-rag:sim-strategy')")
+    page.evaluate("localStorage.removeItem('groundtruth-rag:sim-strategy'); localStorage.setItem('groundtruth-rag:sim-tab', 'data')")
     page.reload()
 
     print("upload a ~1 MB text file")

@@ -203,6 +203,15 @@ function caption(step: number, doc?: SimDoc, answer?: SimAnswer): ReactNode {
 
 /* ------------------------------------------------------------------ the view -- */
 
+type PanelTab = "explain" | "data" | "dev";
+const PANEL_TABS: { k: PanelTab; label: string }[] = [
+  { k: "explain", label: "Explain" },
+  { k: "data", label: "Data" },
+  { k: "dev", label: "Developer" },
+];
+const TAB_KEY = "groundtruth-rag:sim-tab";
+const WIDTH_KEY = "groundtruth-rag:sim-panel-width";
+
 export function SimView({ active = true, config, onChanged }: { active?: boolean; config?: AppConfig; onChanged: () => void }) {
   const sim = useSimulation();
   const { doc, answer } = sim;
@@ -215,8 +224,37 @@ export function SimView({ active = true, config, onChanged }: { active?: boolean
   const storyRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const pickFile = useCallback(() => fileRef.current?.click(), []);
+  // the side panel: one scroll area with three views, and a width you can drag
+  const [tab, setTab] = useState<PanelTab>(() => (localStorage.getItem(TAB_KEY) as PanelTab) || "explain");
+  const pickTab = useCallback((t: PanelTab) => {
+    setTab(t);
+    localStorage.setItem(TAB_KEY, t);
+  }, []);
+  const [panelW, setPanelW] = useState<number | undefined>(() => Number(localStorage.getItem(WIDTH_KEY)) || undefined);
+  const savePanelW = useCallback((w?: number) => {
+    setPanelW(w);
+    if (w) localStorage.setItem(WIDTH_KEY, String(w));
+    else localStorage.removeItem(WIDTH_KEY);
+  }, []);
+  const startResize = useCallback(
+    (e: React.PointerEvent) => {
+      e.preventDefault();
+      const move = (ev: PointerEvent) => savePanelW(Math.round(Math.min(Math.max(window.innerWidth - ev.clientX, 340), window.innerWidth * 0.65)));
+      const up = () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+    },
+    [savePanelW],
+  );
   useEffect(() => {
     storyRef.current?.scrollTo({ top: 0 });
+  }, [step, tab]);
+  // on narrow screens the step bar scrolls: keep the current step in view
+  useEffect(() => {
+    document.querySelector(".steps__pill.is-now")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [step]);
   const closePicked = useCallback(() => setPicked(undefined), []);
   const closeReader = useCallback(() => setReading(false), []);
@@ -310,6 +348,31 @@ export function SimView({ active = true, config, onChanged }: { active?: boolean
     sim.ask(question, eff);
     setStep(6);
   };
+  const view: PanelTab = tab === "dev" && !advanced ? "explain" : tab;
+  const action = step === 0 || step === 5 || step === 10 ? (
+    <>
+        {step === 0 && <UploadAction doc={doc} samples={samples} config={config} onFile={(f) => sim.upload(f, eff)} onSample={(n) => sim.useSample(n, eff)} inputRef={fileRef} />}
+        {step === 5 && <AskAction doc={doc} current={answer?.question} onAsk={ask} strategy={strategy} onStrategy={pickStrategy} />}
+        {step === 10 && (
+          <div className="chips">
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => {
+                sim.clearAnswer();
+                setStep(5);
+              }}
+            >
+              Ask another question
+            </button>
+            <button type="button" className="btn btn--ghost" onClick={() => setStep(0)}>
+              Upload a different document
+            </button>
+          </div>
+        )}
+    </>
+  ) : null;
+
 
   return (
     <div className="sim">
@@ -351,9 +414,33 @@ export function SimView({ active = true, config, onChanged }: { active?: boolean
         </div>
       </div>
 
-      <section className="panel" aria-live="polite">
-        <div className="panel__story">
-          <div className="panel__scroll" ref={storyRef}>
+      <section className="panel" aria-live="polite" style={{ width: panelW ? `${panelW}px` : undefined }}>
+        <div
+          className="panel__grip"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Drag to resize the panel"
+          title="Drag to resize · double-click to reset"
+          onPointerDown={startResize}
+          onDoubleClick={() => savePanelW(undefined)}
+        />
+        {step >= 6 && answer && (
+          <div className="qbar" title={answer.question}>
+            <span>Your question</span>
+            <b>{answer.question}</b>
+          </div>
+        )}
+        <div className="ptabs" role="tablist" aria-label="Panel view">
+          {PANEL_TABS.filter((t) => t.k !== "dev" || advanced).map((t) => (
+            <button key={t.k} type="button" role="tab" aria-selected={view === t.k} className={view === t.k ? "is-on" : ""} onClick={() => pickTab(t.k)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <div className="panel__scroll" ref={storyRef}>
+          {/* what this step asks you to do stays in reach whichever view is open */}
+          {view !== "explain" && action && <div className="ptab__action">{action}</div>}
+          <div className="ptab" hidden={view !== "explain"}>
             <div key={step} className="enter">
               <div className="panel__kicker">
                 Step {step + 1} of {STEPS.length} · {s.phase === 1 ? "Preparing the document" : "Answering the question"}
@@ -365,10 +452,24 @@ export function SimView({ active = true, config, onChanged }: { active?: boolean
                 <p>{s.hood}</p>
               </details>
             </div>
-            {advanced && active && lab && (
-              <ScenarioBanner sc={lab.sc} phase={lab.phase} onFix={fixScenario} onClose={() => setLab(undefined)} />
+            {view === "explain" && action}
+            {step > 0 && step !== 5 && (
+              <button type="button" className="ptab__more" onClick={() => pickTab("data")}>
+                See the real data for this step →
+              </button>
             )}
-            {advanced && active && (
+          </div>
+
+          <div className="ptab panel__data" hidden={view !== "data"}>
+            <div className="panel__kicker">What the computer sees · step {step + 1}</div>
+            <div key={step} className="enter enter--late">
+              <Inspector step={step} doc={doc} answer={answer} />
+            </div>
+          </div>
+
+          {advanced && active && (
+            <div className="ptab" hidden={view !== "dev"}>
+              {lab && <ScenarioBanner sc={lab.sc} phase={lab.phase} onFix={fixScenario} onClose={() => setLab(undefined)} />}
               <DevPanel
                 step={step}
                 settings={settings}
@@ -395,50 +496,23 @@ export function SimView({ active = true, config, onChanged }: { active?: boolean
                 onApply={(s) => setSettings(s)}
                 onLab={() => setLabOpen(true)}
               />
-            )}
-            {labOpen && <LabMenu onRun={runScenario} onClose={() => setLabOpen(false)} />}
-
-          {step === 0 && <UploadAction doc={doc} samples={samples} config={config} onFile={(f) => sim.upload(f, eff)} onSample={(n) => sim.useSample(n, eff)} inputRef={fileRef} />}
-          {step === 5 && <AskAction doc={doc} current={answer?.question} onAsk={ask} strategy={strategy} onStrategy={pickStrategy} />}
-          {step === 10 && (
-            <div className="chips">
-              <button
-                type="button"
-                className="btn btn--primary"
-                onClick={() => {
-                  sim.clearAnswer();
-                  setStep(5);
-                }}
-              >
-                Ask another question
-              </button>
-              <button type="button" className="btn btn--ghost" onClick={() => setStep(0)}>
-                Upload a different document
-              </button>
             </div>
           )}
-          </div>
-
-          <div className="controls">
-            <button type="button" className="btn" disabled={step === 0} onClick={() => go(step - 1)}>
-              ← Back
-            </button>
-            {step < STEPS.length - 1 && (
-              <button type="button" className="btn btn--primary" disabled={!nextOk} onClick={() => go(step + 1)}>
-                {step === 4 ? "Ask a question →" : "Next →"}
-              </button>
-            )}
-            <label className="auto">
-              <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Auto-play
-            </label>
-          </div>
+          {labOpen && <LabMenu onRun={runScenario} onClose={() => setLabOpen(false)} />}
         </div>
 
-        <div className="panel__data">
-          <div className="panel__kicker">What the computer sees</div>
-          <div key={step} className="enter enter--late">
-            <Inspector step={step} doc={doc} answer={answer} />
-          </div>
+        <div className="controls">
+          <button type="button" className="btn" disabled={step === 0} onClick={() => go(step - 1)}>
+            ← Back
+          </button>
+          {step < STEPS.length - 1 && (
+            <button type="button" className="btn btn--primary" disabled={!nextOk} onClick={() => go(step + 1)}>
+              {step === 4 ? "Ask a question →" : "Next →"}
+            </button>
+          )}
+          <label className="auto">
+            <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Auto-play
+          </label>
         </div>
       </section>
     </div>
@@ -473,6 +547,16 @@ function UploadAction(props: {
 
   return (
     <div className="action">
+      {samples.length > 0 && (
+        <div className="chips">
+          <span className="muted">Try a sample (one click):</span>
+          {samples.map((n) => (
+            <button key={n} type="button" className="chip" disabled={busy} onClick={() => onSample(n)}>
+              {n}
+            </button>
+          ))}
+        </div>
+      )}
       <label
         className={`drop ${over ? "is-over" : ""} ${busy ? "is-busy" : ""}`}
         onDragOver={(e) => {
@@ -487,19 +571,9 @@ function UploadAction(props: {
         }}
       >
         <input ref={inputRef} type="file" accept={types.join(",")} hidden disabled={busy} onChange={(e) => pick(e.target.files?.[0] ?? undefined)} />
-        <b>Drop a {types.join(" / ")} file here</b>
+        <b>Or drop your own {types.join(" / ")} file here</b>
         <span>or click to choose one (max {maxMb} MB)</span>
       </label>
-      {samples.length > 0 && (
-        <div className="chips">
-          <span className="muted">Or use a sample:</span>
-          {samples.map((n) => (
-            <button key={n} type="button" className="chip" disabled={busy} onClick={() => onSample(n)}>
-              {n}
-            </button>
-          ))}
-        </div>
-      )}
       {(err || doc?.error) && <p className="err">{err ?? doc?.error}</p>}
     </div>
   );

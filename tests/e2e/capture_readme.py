@@ -66,13 +66,16 @@ with sync_playwright() as p:
         if n == 8:
             page.screenshot(path=f"{IMG}/search.png")
         if n == 11:
+            sim.get_by_role("tab", name="Data").click()
+            page.wait_for_timeout(600)
             page.screenshot(path=f"{IMG}/answer.png")
+            sim.get_by_role("tab", name="Explain").click()
 
     # ---- Advanced mode ----
     page.get_by_role("group", name="Learning mode").get_by_role("button", name="Advanced").click()
     step(8)
+    sim.get_by_role("tab", name="Developer").click()
     page.wait_for_timeout(1500)
-    sim.locator(".dev").evaluate("el => el.scrollIntoView({ block: 'start' })")
     page.wait_for_timeout(400)
     page.screenshot(path=f"{IMG}/advanced-search.png")
     step(3)

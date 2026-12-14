@@ -41,6 +41,9 @@ with sync_playwright() as p:
 
     print("landing")
     page.goto(URL)
+    # the checks read the Data view (steps that need you to act still open on Explain)
+    page.evaluate("localStorage.setItem('groundtruth-rag:sim-tab', 'data')")
+    page.reload()
     check("simulation is the landing tab", lambda: expect(title).to_have_text("You give the system a document"))
     check("later steps are locked before a document exists", lambda: expect(sim.locator(".steps__pill").nth(1)).to_be_disabled())
     check("sample documents are offered", lambda: expect(sim.get_by_role("button", name=SAMPLE)).to_be_visible())

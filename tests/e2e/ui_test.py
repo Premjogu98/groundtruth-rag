@@ -45,11 +45,16 @@ with sync_playwright() as p:
     check("Beginner hides the advanced tabs", lambda: expect(page.get_by_role("button", name="Compare", exact=True)).to_have_count(0))
     mode.get_by_role("button", name="Advanced").click()
     check("Advanced shows every tab", lambda: expect(page.get_by_role("button", name="Evaluate", exact=True)).to_be_visible())
+    page.get_by_role("tab", name="Developer").click()
     check("Advanced adds developer controls to the Simulation", lambda: expect(page.locator(".dev")).to_be_visible())
     # a visitor lands on the Simulation tab; these checks start from Ask
     page.get_by_role("button", name="Ask", exact=True).first.click()
-    check("header + health pills render", lambda: expect(page.get_by_text("PostgreSQL + pgvector")).to_be_visible())
+    status = page.locator("header details > summary")
+    check("status pill summarises the services", lambda: expect(status).to_contain_text(re.compile("services ready|warming up")))
+    status.click()
+    check("status menu lists each service", lambda: expect(page.get_by_text("PostgreSQL + pgvector")).to_be_visible())
     check("both models shown", lambda: (expect(page.get_by_text("nomic-embed-text").first).to_be_visible(), expect(page.get_by_text("llama3.2:3b").first).to_be_visible()))
+    status.click()
     check("how-it-works cards", lambda: expect(page.get_by_text("pgvector finds the chunks")).to_be_visible())
     page.screenshot(path=f"{OUT}/1-home.png")
 

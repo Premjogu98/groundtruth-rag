@@ -68,7 +68,7 @@ with sync_playwright() as p:
     page.get_by_role("group", name="Learning mode").get_by_role("button", name="Advanced").click()
     page.wait_for_timeout(1200)
     dev = sim.locator(".dev")
-    dev.evaluate("el => el.scrollIntoView({ block: 'start', behavior: 'smooth' })")
+    sim.get_by_role("tab", name="Developer").click()
     page.wait_for_timeout(2500)
     dev.locator(".dev__lab").click()
     page.wait_for_timeout(2500)

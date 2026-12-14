@@ -52,7 +52,7 @@ export function useVisited(step: number) {
 export function GlossaryButton({ seen, onOpen }: { seen: number[]; onOpen: () => void }) {
   return (
     <button type="button" className="glossbtn" onClick={onOpen}>
-      Glossary <span>{seen.length}/{TERMS.length}</span>
+      Glossary <span title="RAG terms unlocked so far">{seen.length} of {TERMS.length} terms</span>
     </button>
   );
 }

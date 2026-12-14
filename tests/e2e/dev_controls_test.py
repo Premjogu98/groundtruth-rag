@@ -54,7 +54,7 @@ with sync_playwright() as p:
     page.on("request", on_request)
     expect.set_options(timeout=90_000)
     page.goto(URL)
-    page.evaluate("localStorage.clear(); localStorage.setItem('groundtruth-rag:dev-folds', JSON.stringify({'*': true}))")  # open every folded section
+    page.evaluate("localStorage.clear(); localStorage.setItem('groundtruth-rag:dev-folds', JSON.stringify({'*': true})); localStorage.setItem('groundtruth-rag:sim-tab', 'dev')")  # open every folded section
     page.reload()
 
     sim = page.locator(".sim")

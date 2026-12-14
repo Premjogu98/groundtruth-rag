@@ -27,7 +27,7 @@
   --ease-back: cubic-bezier(.34, 1.4, .64, 1);
 
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(360px, 33vw, 520px);
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
   overflow: hidden;
@@ -212,10 +212,21 @@
   .cite { display: inline-block; margin: 0 1px; padding: 0 5px; border-radius: 4px; background: #fef3c7; color: #92400e; font: 600 .8em var(--mono); cursor: help; }
 
   /* ---------------------------------------------------------------- right column */
-  .panel { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; min-height: 0; background: var(--surface); border-left: 1px solid var(--line); }
-  .panel__story { display: flex; flex-direction: column; flex: 0 1 auto; max-height: 58%; min-height: 0; border-bottom: 1px solid var(--line); }
-  .panel__scroll { flex: 1; min-height: 0; overflow: auto; padding: 18px 22px 10px; }
-  .panel__data { flex: 1 1 0; min-height: 0; overflow: auto; padding: 16px 22px; background: var(--bg); }
+  .panel { position: relative; grid-column: 2; grid-row: 2; display: flex; flex-direction: column; width: clamp(380px, 36vw, 560px); max-width: 65vw; min-height: 0; background: var(--surface); border-left: 1px solid var(--line); }
+  .panel__grip { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 5; }
+  .panel__grip:hover, .panel__grip:active { background: linear-gradient(90deg, transparent 3px, var(--accent) 3px, var(--accent) 5px, transparent 5px); }
+  .qbar { display: flex; align-items: baseline; gap: 8px; padding: 8px 22px; border-bottom: 1px solid var(--line); background: var(--accent-soft); font-size: .84rem; min-width: 0; }
+  .qbar span { flex: none; font: 600 .66rem var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+  .qbar b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); }
+  .ptabs { display: flex; gap: 2px; padding: 8px 18px 0; border-bottom: 1px solid var(--line); }
+  .ptabs button { padding: 7px 12px 8px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: 500 .84rem var(--font-sans); cursor: pointer; margin-bottom: -1px; }
+  .ptabs button:hover { color: var(--text); }
+  .ptabs button.is-on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+  .panel__scroll { flex: 1; min-height: 0; overflow: auto; padding: 16px 22px 14px; }
+  .ptab[hidden] { display: none; }
+  .ptab__more { margin-top: 4px; padding: 0; border: 0; background: none; color: var(--accent); font: 500 .86rem var(--font-sans); cursor: pointer; }
+  .ptab__more:hover { text-decoration: underline; }
+  .panel__data { margin: -16px -22px -14px; padding: 16px 22px; min-height: 100%; background: var(--bg); }
   .panel__kicker { margin-bottom: 4px; font: 600 .7rem var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
   .panel__data > .panel__kicker { color: var(--faint); }
   .panel h1 { margin: 0 0 8px; font-size: 1.25rem; font-weight: 650; letter-spacing: -.01em; line-height: 1.3; }
@@ -327,7 +338,8 @@
     grid-template-columns: 1fr;
     grid-template-rows: auto minmax(280px, 1fr) auto;
     .stage { grid-column: 1; grid-row: 2; }
-    .panel { grid-column: 1; grid-row: 3; height: 46vh; border-left: 0; border-top: 1px solid var(--line); }
+    .panel { grid-column: 1; grid-row: 3; width: auto !important; max-width: none; height: 52vh; border-left: 0; border-top: 1px solid var(--line); }
+    .panel__grip { display: none; }
     .chunkview__body { grid-template-columns: 1fr; }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -531,3 +543,12 @@
 .sim .dev .dev__fold > :last-child { margin-bottom: 10px; }
 .sim .dev .dev__fold > .dev__group:first-of-type > h3 { display: none; }
 .sim .dev .dev__terms { margin: 6px 0 0; padding-left: 16px; display: grid; gap: 2px; font: 400 .74rem/1.45 var(--font-sans); color: var(--muted); }
+.sim .ptab__action { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px dashed var(--line); }
+
+/* phones: a shorter 3D view so Back / Next stay on screen */
+@media (max-width: 600px) {
+  .sim { grid-template-rows: auto minmax(190px, 1fr) auto; }
+  .sim .panel { height: 50vh; }
+  .sim .panel__scroll { padding: 12px 14px; }
+  .sim .controls { padding: 10px 14px; }
+}
