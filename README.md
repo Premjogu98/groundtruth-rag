@@ -1,7 +1,22 @@
 # groundtruth-rag
 
+[![CI](https://github.com/Premjogu98/groundtruth-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/Premjogu98/groundtruth-rag/actions/workflows/ci.yml)
+
 A fully local Retrieval-Augmented Generation (RAG) pipeline built to show **every step**:
 no paid APIs, no black-box frameworks.
+
+![A document is chunked, embedded and stored; a question is embedded, searched, put in a prompt and answered with a citation](docs/images/walkthrough.gif)
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/search.png" alt="Step 8: hybrid search in the 3D vector database"><br><sub><b>Search</b> · the question lands among the stored chunks; gold lines go to the chunks it will use.</sub></td>
+<td width="50%"><img src="docs/images/answer.png" alt="Step 11: the answer with its citation"><br><sub><b>Answer</b> · the reply cites the chunk it came from.</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/advanced-search.png" alt="Advanced mode: ranking details with cosine, BM25 and RRF scores"><br><sub><b>Advanced mode</b> · every score behind the ranking, explained in plain English.</sub></td>
+<td width="50%"><img src="docs/images/failure-lab.png" alt="The failure-mode lab with six scenarios"><br><sub><b>Failure lab</b> · six ways RAG breaks, each with a one-click fix.</sub></td>
+</tr>
+</table>
 
 | Piece | What | Where |
 |---|---|---|
@@ -151,6 +166,16 @@ A switch in the header picks how deep the Simulation goes. **Beginner** shows th
 | Run history | 11 Answer | the last 25 runs with their settings and results; apply any of them again |
 
 Tests: `tests/e2e/dev_controls_test.py` (every control) and `tests/e2e/learning_test.py` (the lab and the learning aids).
+
+The images at the top of this README come from the running app. To capture them again:
+
+```bash
+docker run --rm --network host -v "$PWD/tests/e2e:/e2e" -v "$PWD/docs/images:/img" groundtruth-e2e \
+  sh -c "pip install -q pillow && python /e2e/capture_readme.py"
+```
+
+CI (`.github/workflows/ci.yml`) runs the backend unit tests and the frontend typecheck and build on every push.
+The browser tests need the full stack (Ollama and a GPU), so they run locally.
 
 ## API (Phase 2)
 

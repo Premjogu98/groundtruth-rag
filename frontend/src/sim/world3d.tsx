@@ -964,7 +964,7 @@ function EmbedCounter({ step, n, dims, model }: { step: number; n: number; dims:
     if (bar.current) bar.current.style.width = `${n ? (done / n) * 100 : 0}%`;
   });
   return (
-    <H position={[ST.embed, 0.75, 1.45]} center distanceFactor={8} zIndexRange={[12, 0]} pointerEvents="none">
+    <H position={[ST.embed, 0.12, 1.85]} center distanceFactor={8} zIndexRange={[12, 0]} pointerEvents="none">
       <div className="counter3d counter3d--vec" hidden={step !== 3 || !n}>
         <div>
           <b ref={c}>0</b> of {n} chunks embedded
@@ -1001,7 +1001,7 @@ function ChunkCounter({ step, chunks, total }: { step: number; chunks: SimChunk[
     if (bar.current) bar.current.style.width = `${chunks.length ? (done / chunks.length) * 100 : 0}%`;
   });
   return (
-    <H position={[ST.chunk, 0.75, 1.35]} center distanceFactor={8} zIndexRange={[12, 0]} pointerEvents="none">
+    <H position={[ST.chunk, 0.12, 1.75]} center distanceFactor={8} zIndexRange={[12, 0]} pointerEvents="none">
       <div className="counter3d" hidden={step !== 2 || !chunks.length}>
         <div>
           <b ref={n}>0</b> of {chunks.length} chunks cut
@@ -1578,7 +1578,7 @@ function Generate({ step, answer }: { step: number; answer?: SimAnswer }) {
           </mesh>
         ))}
       </group>
-      <H position={[ST.llm, 0.55, 1.6]} center distanceFactor={8} zIndexRange={[12, 0]} pointerEvents="none">
+      <H position={[ST.llm, 0.12, 1.85]} center distanceFactor={8} zIndexRange={[12, 0]} pointerEvents="none">
         <div className="counter3d counter3d--gen" hidden={!on}>
           <div>
             <b ref={count}>0</b> of {total} tokens generated

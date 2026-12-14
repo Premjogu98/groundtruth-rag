@@ -3,7 +3,10 @@
     docker run --rm --network host -v "$PWD/tests/e2e:/e2e" -v "$PWD/tests/e2e/screenshots:/out" \
       groundtruth-e2e python /e2e/record_video.py
 """
+import json
+import re
 import shutil
+import urllib.request
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -60,9 +63,32 @@ with sync_playwright() as p:
     page.wait_for_timeout(3000)
     page.keyboard.press("Escape")
     page.wait_for_timeout(800)
+
+    # Advanced mode: the developer panel and one failure-lab scenario, broken then fixed
+    page.get_by_role("group", name="Learning mode").get_by_role("button", name="Advanced").click()
+    page.wait_for_timeout(1200)
+    dev = sim.locator(".dev")
+    dev.evaluate("el => el.scrollIntoView({ block: 'start', behavior: 'smooth' })")
+    page.wait_for_timeout(2500)
+    dev.locator(".dev__lab").click()
+    page.wait_for_timeout(2500)
+    page.locator(".devmodal .lab__item", has_text="Vector search misses an exact code").click()
+    sim.locator(".scn--broken").wait_for(timeout=120_000)
+    sim.locator(".scn").evaluate("el => el.scrollIntoView({ block: 'start', behavior: 'smooth' })")
+    page.wait_for_timeout(5000)
+    sim.locator(".scn").get_by_role("button", name=re.compile("^Fix it")).click()
+    sim.locator(".scn--fixed").wait_for(timeout=120_000)
+    page.wait_for_timeout(1500)
+    dev.locator(".dev__table").evaluate("el => el.scrollIntoView({ block: 'center', behavior: 'smooth' })")
+    page.wait_for_timeout(4500)
     path = page.video.path()
     ctx.close()
     browser.close()
     final = OUT / "groundtruth-rag-simulation.webm"
     Path(path).rename(final)
     print(final)
+
+# leave the database as we found it
+for d in json.load(urllib.request.urlopen("http://localhost:8000/api/documents")):
+    if d["name"] in ("aurora-cloud-employee-handbook.md", "meridian-valley-railway-operations-manual.md"):
+        urllib.request.urlopen(urllib.request.Request(f"http://localhost:8000/api/documents/{d['id']}", method="DELETE"))
