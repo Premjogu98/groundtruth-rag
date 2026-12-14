@@ -1,0 +1,83 @@
+# Local infrastructure for groundtruth-rag. Nothing here calls a paid API.
+#   postgres : PostgreSQL 17 + pgvector extension  -> our vector database
+#   ollama   : local LLM + embedding model server  -> http://localhost:11434
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: groundtruth-postgres
+    environment:
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: rag
+      POSTGRES_DB: rag
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rag -d rag"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: groundtruth-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama:/root/.ollama          # downloaded models persist here
+    environment:
+      OLLAMA_KEEP_ALIVE: 1h           # keep models in GPU memory for 1h after last use (default 5m)
+    # Uses your NVIDIA GPU. If you have no GPU, delete this "deploy" block
+    # and Ollama will run on CPU (slower, but works).
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  backend:
+    build: ./backend
+    image: groundtruth-backend
+    container_name: groundtruth-backend
+    working_dir: /app
+    # --reload restarts the server whenever you save a .py file on the host
+    command: uvicorn server:app --host 0.0.0.0 --port 8000 --reload
+    ports:
+      - "8000:8000"                   # API + interactive docs at http://localhost:8000/docs
+    volumes:
+      - ./backend:/app                # live code: edit on host, run in container
+      - ./data:/data                  # documents to ingest, e.g. /data/samples
+      - models:/models                # reranker model cache (downloaded once)
+    environment:
+      MODEL_CACHE: /models
+      # Inside the Docker network, services are reached by their service name.
+      DATABASE_URL: postgresql://rag:rag@postgres:5432/rag
+      OLLAMA_URL: http://ollama:11434
+      COLUMNS: "140"                  # wider tables in `rich` output
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama:
+        condition: service_started
+
+  frontend:
+    build: ./frontend
+    image: groundtruth-frontend
+    container_name: groundtruth-frontend
+    ports:
+      - "5173:5173"                   # the UI: http://localhost:5173
+    volumes:
+      - ./frontend:/app               # live code: Vite hot-reloads on save
+      - /app/node_modules             # keep the container's own node_modules (not the host's)
+    environment:
+      API_TARGET: http://backend:8000 # Vite proxies /api/* to the backend container
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
+  ollama:
+  models:

@@ -1,0 +1,83 @@
+import type { AppConfig, Health } from "../lib/api";
+
+export type Tab = "sim" | "ask" | "compare" | "playground" | "map" | "evaluate" | "ingest" | "doc";
+
+function Pill({ ok, warm, label, title }: { ok: boolean; warm?: boolean; label: string; title: string }) {
+  const color = !ok ? "bg-rose-500" : warm === false ? "bg-amber-400" : "bg-emerald-500";
+  return (
+    <span title={title} className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-600">
+      <span className={`size-2 rounded-full ${color}`} />
+      {label}
+    </span>
+  );
+}
+
+export function Header(props: { health?: Health; healthError?: string; config?: AppConfig; tab: Tab; docName?: string; onTab: (t: Tab) => void }) {
+  const { health, healthError, config, tab, docName, onTab } = props;
+  const loaded = (m: string) => health?.loaded.some((x) => x === m || x === `${m}:latest`);
+  const modelOk = (m: string) => health?.models[m] === "ok";
+  const tabs: { key: Tab; label: string; show: boolean }[] = [
+    { key: "sim", label: "▶ Simulation", show: true },
+    { key: "ask", label: "Ask", show: true },
+    { key: "compare", label: "Compare", show: true },
+    { key: "playground", label: "Playground", show: true },
+    { key: "map", label: "Map", show: true },
+    { key: "evaluate", label: "Evaluate", show: true },
+    { key: "ingest", label: "Ingest", show: true },
+    { key: "doc", label: docName ?? "Document", show: !!docName },
+  ];
+
+  return (
+    <header className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-slate-200 bg-white px-5 py-2.5">
+      <div className="flex items-center gap-2.5">
+        <span className="grid size-8 place-items-center rounded-lg bg-indigo-600 text-white">
+          <span className="size-3 rounded-full bg-white" />
+        </span>
+        <div className="leading-tight">
+          <div className="font-semibold text-slate-900">groundtruth-rag</div>
+          <div className="text-xs text-slate-500">watch retrieval-augmented generation, step by step</div>
+        </div>
+      </div>
+
+      <nav className="flex gap-1">
+        {tabs
+          .filter((t) => t.show)
+          .map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => onTab(t.key)}
+              className={`max-w-56 truncate rounded-lg px-3 py-1.5 text-sm font-medium ${
+                tab === t.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+      </nav>
+
+      <div className="ml-auto flex flex-wrap gap-2">
+        {healthError ? (
+          <Pill ok={false} label="API unreachable" title={healthError} />
+        ) : health ? (
+          <>
+            <Pill ok={health.database === "ok"} label="PostgreSQL + pgvector" title={health.database} />
+            <Pill ok={health.ollama === "ok"} label="Ollama" title={health.ollama} />
+            {config &&
+              [config.embed_model, config.llm_model].map((m) => (
+                <Pill
+                  key={m}
+                  ok={modelOk(m)}
+                  warm={loaded(m)}
+                  label={m}
+                  title={!modelOk(m) ? health.models[m] ?? "missing" : loaded(m) ? "loaded in GPU memory (fast)" : "not loaded yet: the first request will be slower"}
+                />
+              ))}
+          </>
+        ) : (
+          <span className="text-xs text-slate-400">checking services…</span>
+        )}
+      </div>
+    </header>
+  );
+}

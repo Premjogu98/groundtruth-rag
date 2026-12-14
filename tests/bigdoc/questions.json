@@ -1,0 +1,638 @@
+[
+ {
+  "category": "policy",
+  "question": "What share of the fare is compensated for a 45 minute delay?",
+  "answer": [
+   "50%"
+  ],
+  "snippet": "50% for 30 to 59 minutes",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "policy",
+  "question": "Within how many days must a delay compensation claim be made?",
+  "answer": [
+   "28"
+  ],
+  "snippet": "within 28 days of the journey",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "policy",
+  "question": "Until when can an advance ticket be refunded?",
+  "answer": [
+   "18:00"
+  ],
+  "snippet": "until 18:00 on the day before travel",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "policy",
+  "question": "How many dogs can one passenger bring?",
+  "answer": [
+   "two|2"
+  ],
+  "snippet": "maximum of two dogs",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "policy",
+  "question": "How far in advance must a non-folding bicycle be reserved?",
+  "answer": [
+   "48"
+  ],
+  "snippet": "at least 48 hours in advance",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "policy",
+  "question": "How long is lost property kept at the station?",
+  "answer": [
+   "21"
+  ],
+  "snippet": "kept for 21 days",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "policy",
+  "question": "How much does it cost to collect lost property?",
+  "answer": [
+   "3"
+  ],
+  "snippet": "costs 3 credits",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "policy",
+  "question": "What speed limit applies in fog?",
+  "answer": [
+   "60"
+  ],
+  "snippet": "must not exceed 60 km/h",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "policy",
+  "question": "Within how many minutes must a driver report a SPAD to the signaller?",
+  "answer": [
+   "10"
+  ],
+  "snippet": "within 10 minutes",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "policy",
+  "question": "What is the monthly overtime cap for operational staff?",
+  "answer": [
+   "36"
+  ],
+  "snippet": "capped at 36 hours a month",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "policy",
+  "question": "What is the standard dwell time at zone 1 stations?",
+  "answer": [
+   "45"
+  ],
+  "snippet": "45 seconds at zone 1",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "policy",
+  "question": "What is the phone number of the Passenger Assist line?",
+  "answer": [
+   "0800 600 4471"
+  ],
+  "snippet": "0800 600 4471",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "How many platforms does Beldraton station have?",
+  "answer": [
+   "3"
+  ],
+  "snippet": "3 platforms and is managed by Signe Ashdown",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "Who manages Beldraton station?",
+  "answer": [
+   "Signe Ashdown"
+  ],
+  "snippet": "managed by Signe Ashdown",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "How many platforms does Zanquinfield station have?",
+  "answer": [
+   "11"
+  ],
+  "snippet": "11 platforms and is managed by Tarek Vance",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "Who manages Zanquinfield station?",
+  "answer": [
+   "Tarek Vance"
+  ],
+  "snippet": "managed by Tarek Vance",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "How many platforms does Braeiststead station have?",
+  "answer": [
+   "7"
+  ],
+  "snippet": "7 platforms and is managed by Hugo Calloway",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "Who manages Braeiststead station?",
+  "answer": [
+   "Hugo Calloway"
+  ],
+  "snippet": "managed by Hugo Calloway",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "How many platforms does Selcalholm station have?",
+  "answer": [
+   "3"
+  ],
+  "snippet": "3 platforms and is managed by Edda Quayle",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "Who manages Selcalholm station?",
+  "answer": [
+   "Edda Quayle"
+  ],
+  "snippet": "managed by Edda Quayle",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "How many platforms does Seldunfield station have?",
+  "answer": [
+   "11"
+  ],
+  "snippet": "11 platforms and is managed by Yara Rourke",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "Who manages Seldunfield station?",
+  "answer": [
+   "Yara Rourke"
+  ],
+  "snippet": "managed by Yara Rourke",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "How many platforms does Jorverby station have?",
+  "answer": [
+   "4"
+  ],
+  "snippet": "4 platforms and is managed by Maren Whitlock",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "Who manages Jorverby station?",
+  "answer": [
+   "Maren Whitlock"
+  ],
+  "snippet": "managed by Maren Whitlock",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "How many platforms does Lancalcross station have?",
+  "answer": [
+   "6"
+  ],
+  "snippet": "6 platforms and is managed by Ines Pemberton",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "Who manages Lancalcross station?",
+  "answer": [
+   "Ines Pemberton"
+  ],
+  "snippet": "managed by Ines Pemberton",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "How many platforms does Verholbridge station have?",
+  "answer": [
+   "8"
+  ],
+  "snippet": "8 platforms and is managed by Rafe Kittredge",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "Who manages Verholbridge station?",
+  "answer": [
+   "Rafe Kittredge"
+  ],
+  "snippet": "managed by Rafe Kittredge",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "How many platforms does Ulcalfield station have?",
+  "answer": [
+   "11"
+  ],
+  "snippet": "11 platforms and is managed by Bram Hollis",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "Who manages Ulcalfield station?",
+  "answer": [
+   "Bram Hollis"
+  ],
+  "snippet": "managed by Bram Hollis",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "How many platforms does Istjorby station have?",
+  "answer": [
+   "10"
+  ],
+  "snippet": "10 platforms and is managed by Tarek Underhill",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "Who manages Istjorby station?",
+  "answer": [
+   "Tarek Underhill"
+  ],
+  "snippet": "managed by Tarek Underhill",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "How many platforms does Holfenford station have?",
+  "answer": [
+   "10"
+  ],
+  "snippet": "10 platforms and is managed by Greta Kittredge",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "Who manages Holfenford station?",
+  "answer": [
+   "Greta Kittredge"
+  ],
+  "snippet": "managed by Greta Kittredge",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "How many platforms does Lanmorford station have?",
+  "answer": [
+   "3"
+  ],
+  "snippet": "3 platforms and is managed by Maren Underhill",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "Who manages Lanmorford station?",
+  "answer": [
+   "Maren Underhill"
+  ],
+  "snippet": "managed by Maren Underhill",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "How many platforms does Beliststead station have?",
+  "answer": [
+   "8"
+  ],
+  "snippet": "8 platforms and is managed by Lior Ashdown",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "Who manages Beliststead station?",
+  "answer": [
+   "Lior Ashdown"
+  ],
+  "snippet": "managed by Lior Ashdown",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "How many platforms does Nesbraedale station have?",
+  "answer": [
+   "8"
+  ],
+  "snippet": "8 platforms and is managed by Maren Rourke",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "Who manages Nesbraedale station?",
+  "answer": [
+   "Maren Rourke"
+  ],
+  "snippet": "managed by Maren Rourke",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "Which station has the code CXK?",
+  "answer": [
+   "Nespelby"
+  ],
+  "snippet": "code CXK",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "Which station has the code DAB?",
+  "answer": [
+   "Quinneswick"
+  ],
+  "snippet": "code DAB",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "Which station has the code ENM?",
+  "answer": [
+   "Zanquinfield"
+  ],
+  "snippet": "code ENM",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "station",
+  "question": "Which station has the code XXN?",
+  "answer": [
+   "Draelfield"
+  ],
+  "snippet": "code XXN",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "fleet",
+  "question": "How many seats does a Class 765 unit have?",
+  "answer": [
+   "288"
+  ],
+  "snippet": "288 seats",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "fleet",
+  "question": "Who built the Class 765?",
+  "answer": [
+   "Brightwater Foundry"
+  ],
+  "snippet": "built by Brightwater Foundry",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "fleet",
+  "question": "How many seats does a Class 415 unit have?",
+  "answer": [
+   "553"
+  ],
+  "snippet": "553 seats",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "fleet",
+  "question": "Who built the Class 415?",
+  "answer": [
+   "Tessaline Motors"
+  ],
+  "snippet": "built by Tessaline Motors",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "fleet",
+  "question": "How many seats does a Class 590 unit have?",
+  "answer": [
+   "569"
+  ],
+  "snippet": "569 seats",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "fleet",
+  "question": "Who built the Class 590?",
+  "answer": [
+   "Tessaline Motors"
+  ],
+  "snippet": "built by Tessaline Motors",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "fleet",
+  "question": "How many seats does a Class 721 unit have?",
+  "answer": [
+   "479"
+  ],
+  "snippet": "479 seats",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "fleet",
+  "question": "Who built the Class 721?",
+  "answer": [
+   "Brightwater Foundry"
+  ],
+  "snippet": "built by Brightwater Foundry",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "fleet",
+  "question": "How many seats does a Class 349 unit have?",
+  "answer": [
+   "227"
+  ],
+  "snippet": "227 seats",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "fleet",
+  "question": "Who built the Class 349?",
+  "answer": [
+   "Brightwater Foundry"
+  ],
+  "snippet": "built by Brightwater Foundry",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "fleet",
+  "question": "How many seats does a Class 317 unit have?",
+  "answer": [
+   "184"
+  ],
+  "snippet": "184 seats",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "fleet",
+  "question": "Who built the Class 317?",
+  "answer": [
+   "Brightwater Foundry"
+  ],
+  "snippet": "built by Brightwater Foundry",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "incident",
+  "question": "Which extension do I call for incident code MV-683?",
+  "answer": [
+   "5560"
+  ],
+  "snippet": "Call extension 5560;",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "incident",
+  "question": "Which extension do I call for incident code MV-960?",
+  "answer": [
+   "8152"
+  ],
+  "snippet": "Call extension 8152;",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "incident",
+  "question": "Which extension do I call for incident code MV-692?",
+  "answer": [
+   "5608"
+  ],
+  "snippet": "Call extension 5608;",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "incident",
+  "question": "Which extension do I call for incident code MV-722?",
+  "answer": [
+   "2943"
+  ],
+  "snippet": "Call extension 2943;",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "incident",
+  "question": "Which extension do I call for incident code MV-382?",
+  "answer": [
+   "8345"
+  ],
+  "snippet": "Call extension 8345;",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "incident",
+  "question": "Which extension do I call for incident code MV-733?",
+  "answer": [
+   "2990"
+  ],
+  "snippet": "Call extension 2990;",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "incident",
+  "question": "Which extension do I call for incident code MV-314?",
+  "answer": [
+   "4084"
+  ],
+  "snippet": "Call extension 4084;",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "incident",
+  "question": "Which extension do I call for incident code MV-742?",
+  "answer": [
+   "3313"
+  ],
+  "snippet": "Call extension 3313;",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "incident",
+  "question": "Which extension do I call for incident code MV-787?",
+  "answer": [
+   "7956"
+  ],
+  "snippet": "Call extension 7956;",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "incident",
+  "question": "Which extension do I call for incident code MV-482?",
+  "answer": [
+   "5626"
+  ],
+  "snippet": "Call extension 5626;",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "unanswerable",
+  "question": "What is the Wi-Fi password on MVR trains?",
+  "answer": [],
+  "snippet": "",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "unanswerable",
+  "question": "Who is the chief executive of the Meridian Valley Railway?",
+  "answer": [],
+  "snippet": "",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "unanswerable",
+  "question": "How much does a zone 1 to zone 6 single ticket cost?",
+  "answer": [],
+  "snippet": "",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "unanswerable",
+  "question": "What is the capital of France?",
+  "answer": [],
+  "snippet": "",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "unanswerable",
+  "question": "When was Ostrava Junction station opened?",
+  "answer": [],
+  "snippet": "",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ },
+ {
+  "category": "unanswerable",
+  "question": "What colour are Class 999 trains painted?",
+  "answer": [],
+  "snippet": "",
+  "expected_doc": "meridian-valley-railway-operations-manual.md"
+ }
+]
