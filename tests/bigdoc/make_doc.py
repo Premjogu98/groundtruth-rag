@@ -49,12 +49,18 @@ def build():
     seen: set = set()
     stations = []
     big = SCALE > 1  # bigger documents need wider id ranges; scale 1 keeps the original manual byte for byte
+    huge = SCALE > 60  # beyond this the ranges above run out of unique names and codes
+
+    def initial():
+        return R.choice("ABCDEFGHJKLMNPRSTVW") + "."
+
     for _ in range(150 * SCALE):
-        name = uniq(lambda: (R.choice(SYL) + R.choice(SYL) + R.choice(ENDS)).capitalize(), seen)
-        code = uniq(lambda: "".join(R.choice("ABCDEFGHJKLMNPRSTVWXZ") for _ in range(3)), seen)
+        name = uniq(lambda: ("".join(R.choice(SYL) for _ in range(3 if huge else 2)) + R.choice(ENDS)).capitalize(), seen)
+        code = uniq(lambda: "".join(R.choice("ABCDEFGHJKLMNPRSTVWXZ") for _ in range(4 if huge else 3)), seen)
         stations.append({
             "name": name, "code": code, "opened": R.randint(1862, 2019), "platforms": R.randint(2, 11),
-            "manager": uniq((lambda: f"{R.choice(FIRST)} {R.choice('ABCDEFGHJKLMNPRSTVW')}. {R.choice(LAST)}") if big
+            "manager": uniq((lambda: f"{R.choice(FIRST)} {initial()} {initial()} {R.choice(LAST)}") if huge
+                            else (lambda: f"{R.choice(FIRST)} {initial()} {R.choice(LAST)}") if big
                             else (lambda: f"{R.choice(FIRST)} {R.choice(LAST)}"), seen),
             "step_free": R.random() < 0.7, "parking": R.choice([0, 40, 85, 120, 160, 240, 310, 420]),
             "bikes": R.randint(1, 30) * 4, "feature": R.choice(FEATURES), "zone": R.randint(1, 6),
@@ -70,9 +76,9 @@ def build():
         })
     codes = []
     for f in FAULTS * 3 * SCALE:
-        codes.append({"code": uniq((lambda: f"MV-{R.randint(1000, 9999)}") if big else (lambda: f"MV-{R.randint(100, 999)}"), seen),
+        codes.append({"code": uniq((lambda: f"MV-{R.randint(100000, 999999)}") if huge else (lambda: f"MV-{R.randint(1000, 9999)}") if big else (lambda: f"MV-{R.randint(100, 999)}"), seen),
                       "fault": f,
-                      "ext": uniq((lambda: R.randint(20000, 89999)) if big else (lambda: R.randint(2000, 8999)), seen),
+                      "ext": uniq((lambda: R.randint(200000, 899999)) if huge else (lambda: R.randint(20000, 89999)) if big else (lambda: R.randint(2000, 8999)), seen),
                       "minutes": R.choice([5, 10, 15, 20, 30, 45]), "level": R.choice(["Amber", "Red", "Black"])})
     return stations, classes, codes
 
