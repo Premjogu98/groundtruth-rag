@@ -44,15 +44,16 @@ Open **http://localhost:5173**, click a sample document and press **Next →**.
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Indexing
+        direction LR
         A[Document] --> B[Parse] --> C[Chunk] --> D[Embed]
     end
-    D --> E[("PostgreSQL<br>+ pgvector")]
     subgraph Answering
+        direction LR
         F[Question] --> G[Embed] --> H["Search<br>vector + BM25"] --> I[Build prompt] --> J[LLM] --> K[Cited answer]
     end
-    E --> H
+    Indexing -- store --> E[("PostgreSQL + pgvector")] -- search --> Answering
 ```
 
 The pipeline is a Python generator that yields one event per step. The API streams those events to the browser as
