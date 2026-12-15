@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAsk } from "../hooks/useAsk";
 import { api, type ChunkPreview, type DocumentDetail, type DocumentSummary, type Hit, type Strategy, type Timings } from "../lib/api";
+import { MIN_SCORE } from "../lib/defaults";
 import { fmtNum } from "../lib/format";
 import { streamEvents } from "../lib/sse";
 import { HitList } from "./AskView";
@@ -31,7 +32,7 @@ function RetrievalLab(props: { docCount: number; refreshKey: string; onOpenHit: 
   const { docCount, refreshKey, onOpenHit } = props;
   const [question, setQuestion] = useState("How many PTO days do I get after 6 years?");
   const [topK, setTopK] = useState(4);
-  const [threshold, setThreshold] = useState(0);
+  const [threshold, setThreshold] = useState(MIN_SCORE);
   const [temperature, setTemperature] = useState(0.2);
   const [strategy, setStrategy] = useState<Strategy>("hybrid");
   const [rerank, setRerank] = useState(false);

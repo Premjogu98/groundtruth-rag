@@ -9,11 +9,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { api, type AppConfig, type Hit, type Strategy } from "../lib/api";
 import { World3D, answerWords, wordsArrived } from "./world3d";
 import { MIN_SCORE, TOP_K, useSimulation, type SimAnswer, type SimDoc } from "./useSimulation";
-import { askBody, DEFAULTS, effective, useSimSettings } from "./settings";
+import { askBody, DEFAULTS, effective, useSimSettings, type SimSettings } from "./settings";
 import { DevPanel } from "./DevPanel";
 import { LabMenu, ScenarioBanner } from "./DevExtras";
 import { brokenSettings, chunkingDiffers, fixedSettings, type Scenario } from "./lab";
-import { useMode } from "../lib/mode";
+import { LessonCard, LessonMenu, LessonsButton, type ActiveLesson } from "./LessonPanel";
+import { LESSONS, loadDone, saveDone, toAttempt, type Lesson } from "./lessons";
+import { getMode, setMode, useMode, type Mode } from "../lib/mode";
 import { Glossary, GlossaryButton, useVisited } from "./glossary";
 import "./sim.css";
 
@@ -211,6 +213,16 @@ const PANEL_TABS: { k: PanelTab; label: string }[] = [
 ];
 const TAB_KEY = "groundtruth-rag:sim-tab";
 const WIDTH_KEY = "groundtruth-rag:sim-panel-width";
+/** your own settings and mode while a lesson borrows them; in storage, so a refresh can't lose them */
+const BEFORE_KEY = "groundtruth-rag:lesson-before";
+type Before = { settings: SimSettings; mode: Mode };
+const loadBefore = (): Before | undefined => {
+  try {
+    return JSON.parse(localStorage.getItem(BEFORE_KEY) ?? "null") ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 export function SimView({ active = true, config, onChanged }: { active?: boolean; config?: AppConfig; onChanged: () => void }) {
   const sim = useSimulation();
@@ -319,6 +331,7 @@ export function SimView({ active = true, config, onChanged }: { active?: boolean
   const [lab, setLab] = useState<{ sc: Scenario; phase: "loading" | "broken" | "fixing" | "fixed" }>();
   const runScenario = async (sc: Scenario) => {
     setLabOpen(false);
+    endLesson();
     const s = brokenSettings(sc);
     setLab({ sc, phase: "loading" });
     setSettings(s);
@@ -341,6 +354,74 @@ export function SimView({ active = true, config, onChanged }: { active?: boolean
     setStep(lab.sc.step);
     setLab({ ...lab, phase: "fixed" });
   };
+
+  // guided lessons: borrow the settings, set up a run with a problem, and collect every run you make
+  const [lessonsOpen, setLessonsOpen] = useState(false);
+  const [lessonsDone, setLessonsDone] = useState(loadDone);
+  const [lesson, setLesson] = useState<ActiveLesson>();
+  const lessonRun = useRef(0); // a newer start or an exit makes an unfinished setup stop
+  const restoreBefore = useCallback(() => {
+    const before = loadBefore();
+    localStorage.removeItem(BEFORE_KEY);
+    if (!before) return;
+    setSettings(before.settings);
+    setMode(before.mode);
+    return before;
+  }, [setSettings]);
+  useEffect(() => void restoreBefore(), [restoreBefore]); // the page was refreshed in the middle of a lesson
+
+  const endLesson = () => {
+    lessonRun.current++;
+    setLesson(undefined);
+    return restoreBefore();
+  };
+  const startLesson = async (l: Lesson) => {
+    const run = ++lessonRun.current;
+    setLessonsOpen(false);
+    setLab(undefined);
+    if (!loadBefore()) localStorage.setItem(BEFORE_KEY, JSON.stringify({ settings, mode: getMode() } satisfies Before));
+    setMode("advanced"); // the controls a lesson needs are in the Developer tab
+    const s: SimSettings = { ...DEFAULTS, docFilter: [l.doc], ...l.setup };
+    setSettings(s);
+    setAuto(false);
+    setLesson({ lesson: l, phase: "loading", attempts: [] });
+    setStep(0);
+    const stored = await sim.useSample(l.doc, s);
+    if (run !== lessonRun.current) return;
+    if (!stored) return setLesson({ lesson: l, phase: "error", attempts: [] });
+    setStep(7);
+    pickTab("dev");
+    const answered = await sim.ask(l.question, s);
+    if (run !== lessonRun.current) return;
+    setLesson((cur) => cur && { ...cur, phase: answered ? "ready" : "error" });
+  };
+  const exitLesson = () => {
+    const before = endLesson();
+    // don't leave the document chunked the lesson's way: the other tabs search it too
+    const want = before && effective(before.settings, before.mode === "advanced");
+    if (want && docReady && doc && chunkingDiffers(want, doc)) {
+      setStep(2);
+      sim.rechunk(want);
+    }
+  };
+  const runLesson = async (q: string) => {
+    const run = lessonRun.current;
+    if (doc && chunkingDiffers(settings, doc)) {
+      setStep(2);
+      if (!(await sim.rechunk(settings)) || run !== lessonRun.current) return;
+    }
+    setStep(7);
+    sim.ask(q, settings);
+  };
+  // count a run once its prompt is built: everything the goals look at is known by then
+  const counted = lesson && answer?.promptChars != null && doc?.name === lesson.lesson.doc ? answer.request : undefined;
+  const countedRef = useRef<typeof counted>(undefined);
+  useEffect(() => {
+    if (!counted || countedRef.current === counted || !answer || !doc) return;
+    countedRef.current = counted;
+    setLesson((cur) => cur && { ...cur, attempts: [...cur.attempts, toAttempt(answer, doc)] });
+  }, [counted, answer, doc]);
+  const nextLesson = lesson && LESSONS[LESSONS.indexOf(lesson.lesson) + 1];
 
   const ask = (q: string) => {
     const question = q.trim();
@@ -368,6 +449,11 @@ export function SimView({ active = true, config, onChanged }: { active?: boolean
             <button type="button" className="btn btn--ghost" onClick={() => setStep(0)}>
               Upload a different document
             </button>
+            {!lesson && (
+              <button type="button" className="btn btn--ghost" onClick={() => setLessonsOpen(true)}>
+                Try a lesson
+              </button>
+            )}
           </div>
         )}
     </>
@@ -391,6 +477,7 @@ export function SimView({ active = true, config, onChanged }: { active?: boolean
             </button>
           </span>
         ))}
+        <LessonsButton done={lessonsDone} onOpen={() => setLessonsOpen(true)} />
         <GlossaryButton seen={seen} onOpen={() => setCodex(true)} />
         <div className="steps__bar" aria-hidden="true">
           <i style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} />
@@ -438,6 +525,26 @@ export function SimView({ active = true, config, onChanged }: { active?: boolean
           ))}
         </div>
         <div className="panel__scroll" ref={storyRef}>
+          {lesson && (
+            <LessonCard
+              key={lesson.lesson.id}
+              active={lesson}
+              busy={!!(doc?.running || answer?.running)}
+              onControl={() => {
+                setStep(lesson.lesson.control.step);
+                pickTab(lesson.lesson.runs.length ? "dev" : "explain");
+              }}
+              onRun={runLesson}
+              onDone={() => {
+                const done = [...new Set([...lessonsDone, lesson.lesson.id])];
+                setLessonsDone(done);
+                saveDone(done);
+              }}
+              onNext={nextLesson && (() => startLesson(nextLesson))}
+              onRetry={() => startLesson(lesson.lesson)}
+              onExit={exitLesson}
+            />
+          )}
           {/* what this step asks you to do stays in reach whichever view is open */}
           {view !== "explain" && action && <div className="ptab__action">{action}</div>}
           <div className="ptab" hidden={view !== "explain"}>
@@ -498,6 +605,7 @@ export function SimView({ active = true, config, onChanged }: { active?: boolean
               />
             </div>
           )}
+          {lessonsOpen && <LessonMenu done={lessonsDone} onStart={startLesson} onClose={() => setLessonsOpen(false)} />}
           {labOpen && <LabMenu onRun={runScenario} onClose={() => setLabOpen(false)} />}
         </div>
 

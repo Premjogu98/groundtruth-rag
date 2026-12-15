@@ -106,7 +106,7 @@ with sync_playwright() as p:
     check("fix sends 0.55 and keeps chunks", lambda: ok(req()["threshold"] == 0.55 and dev.locator(".dev__table tbody tr:not(.is-dropped)").count() > 0))
 
     print("lab: tiny chunks")
-    scenario("Chunks too small to hold the answer")
+    scenario("Chunks too small to make sense alone")
     check("ingests with fixed 100-char chunks", lambda: ok(ingests[-1].get("chunk_size") == 100 and ingests[-1].get("mode") == "fixed", str(ingests[-1])))
     to_step(3)
     check("boundaries report cut sentences", lambda: expect(group("Chunk boundaries")).to_contain_text("cut"))

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useAsk, type AskState } from "../hooks/useAsk";
 import type { AppConfig, Hit, Strategy } from "../lib/api";
 import { RetrievalSettings } from "./RetrievalSettings";
+import { MIN_SCORE } from "../lib/defaults";
 import { fmtMs, fmtNum } from "../lib/format";
 import { AnswerText, HitList } from "./AskView";
 import { Spinner } from "./ui";
@@ -76,7 +77,7 @@ export function CompareView(props: { config?: AppConfig; docCount: number; onOpe
   const withRag = useAsk();
   const [question, setQuestion] = useState("");
   const [topK, setTopK] = useState(4);
-  const [threshold, setThreshold] = useState(0);
+  const [threshold, setThreshold] = useState(MIN_SCORE);
   const [temperature, setTemperature] = useState(0.2);
   const [strategy, setStrategy] = useState<Strategy>("hybrid");
   const [rerank, setRerank] = useState(false);

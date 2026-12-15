@@ -1,6 +1,6 @@
 /**
  * Failure-mode lab: one-click scenarios that break RAG on purpose, then show the fix.
- * Every scenario was checked against the real backend (see tests/e2e/lab_test.py).
+ * Every scenario was checked against the real backend (see tests/e2e/learning_test.py).
  */
 import { DEFAULTS, type SimSettings } from "./settings";
 
@@ -34,13 +34,13 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     id: "tiny-chunks",
-    title: "Chunks too small to hold the answer",
-    symptom: "The fact is split across chunks, so no single chunk answers the question.",
+    title: "Chunks too small to make sense alone",
+    symptom: "The chunk has the number, but not what the number is about.",
     doc: "aurora-cloud-employee-handbook.md",
     question: "What is the hotel limit in London?",
     broken: { chunkSize: 100, overlap: 0, chunkMode: "fixed" },
     step: 7,
-    why: "100-character chunks cut mid-sentence: “London” lands in one chunk and “€260” in the next. Neither chunk alone says the hotel limit in London is €260. Open step 3 and “View chunk boundaries” to see the cuts.",
+    why: "100-character chunks cut mid-sentence. One chunk says “The nightly limit is €180 in most cities and €260 in London”, but the word “Hotels” landed in the chunk before it, so nothing in the text says what the limit is for. The model has to guess. Open step 3 and “View chunk boundaries” to see the cuts.",
     fix: { label: "Use 800-character smart chunks", patch: { chunkSize: 800, overlap: 150, chunkMode: "smart" }, what: "Bigger chunks that end on sentence boundaries keep the whole rule together, with overlap as a safety net." },
   },
   {
@@ -59,10 +59,10 @@ export const SCENARIOS: Scenario[] = [
     title: "No retrieval: the model on its own",
     symptom: "Without documents the model can't know company facts.",
     doc: "aurora-cloud-employee-handbook.md",
-    question: "How many vacation days do I get at Aurora Cloud?",
+    question: "How many vacation days do I get?",
     broken: { useRag: false },
     step: 9,
-    why: "With retrieval off, the model only has its training data, and Aurora Cloud is fictional. Depending on the run it admits it doesn't know or invents a plausible number: both show why RAG exists.",
+    why: "With retrieval off, the model only has its training data, and it has never seen this company's handbook. Depending on the run it admits it doesn't know or invents a plausible number: both show why RAG exists.",
     fix: { label: "Turn retrieval back on", patch: { useRag: true }, what: "With RAG the handbook's vacation chunk goes into the prompt and the answer is grounded and cited." },
   },
   {
@@ -88,7 +88,7 @@ export const SCENARIOS: Scenario[] = [
     title: "Context window overflow",
     symptom: "Too much context: the model silently reads only part of the prompt.",
     doc: "meridian-valley-railway-operations-manual.md",
-    question: "What share of the fare is compensated for a 45 minute delay?",
+    question: "When do delay compensation claims have to be submitted?",
     broken: { chunkSize: 4000, overlap: 200, topK: 12, minScore: 0, docFilter: ["meridian-valley-railway-operations-manual.md"] },
     step: 8,
     why: "12 chunks of 4,000 characters is about 11,500 tokens, more than the model's window. Ollama doesn't fail: it silently cuts the prompt to about half the window, so the rules or the right chunk can be lost. Watch the context budget bar.",

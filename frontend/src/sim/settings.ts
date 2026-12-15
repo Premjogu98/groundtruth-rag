@@ -1,6 +1,7 @@
 /** Every knob of the pipeline the Simulation exposes in Advanced mode, remembered in localStorage. */
 import { useCallback, useState } from "react";
 import type { Strategy } from "../lib/api";
+import { MIN_SCORE } from "../lib/defaults";
 
 export type ChunkMode = "smart" | "fixed" | "sentence";
 export type QueryMode = "none" | "rewrite" | "hyde";
@@ -34,7 +35,7 @@ export const DEFAULTS: SimSettings = {
   chunkMode: "smart",
   strategy: "hybrid",
   topK: 4,
-  minScore: 0.55,
+  minScore: MIN_SCORE,
   rerank: false,
   dims: 768,
   queryMode: "none",

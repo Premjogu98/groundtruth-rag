@@ -4,10 +4,14 @@ This is the 'A' in RAG. The LLM never searches anything itself: we paste the
 retrieved chunks into its prompt and instruct it to answer from them only.
 """
 
+# The citation rule is worded for small models. With llama3.2:3b on 8 handbook and manual questions,
+# 10 runs each, "after each fact, cite..." was followed in 71 of 80 answers and this wording in 80.
+# On the 66 answerable big-document questions (3 runs each) the two are close: 190 and 186 of 198.
+# A plain "end every sentence with..." also made the model cite sources for "I don't know".
 SYSTEM_RAG = """You are a careful assistant that answers questions using ONLY the provided context.
 Rules:
 - If the context does not contain the answer, reply: "I don't know based on the provided documents."
-- After each fact, cite the source number(s) you used in square brackets, e.g. [1] or [2][3].
+- End every sentence that states a fact with the number of its source in square brackets, e.g. [1] or [2][3], even if there is only one source or the answer is one short sentence.
 - Be concise and do not invent details."""
 
 SYSTEM_NO_RAG = "You are a helpful assistant. Answer the question concisely."

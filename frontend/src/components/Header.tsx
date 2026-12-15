@@ -114,7 +114,7 @@ export function Header(props: { health?: Health; healthError?: string; config?: 
               key={t.key}
               type="button"
               onClick={() => onTab(t.key)}
-              className={`max-w-56 truncate rounded-lg px-3 py-1.5 text-sm font-medium ${
+              className={`max-w-56 shrink-0 truncate rounded-lg px-3 py-1.5 text-sm font-medium ${
                 tab === t.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
               }`}
             >

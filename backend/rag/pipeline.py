@@ -99,7 +99,7 @@ def answer(
     top_k: int = config.TOP_K,
     use_rag: bool = True,
     temperature: float = config.TEMPERATURE,
-    threshold: float = 0.0,
+    threshold: float = config.MIN_SCORE,
     strategy: str = "vector",
     use_rerank: bool = False,
     dims: int | None = None,

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { MIN_SCORE } from "../lib/defaults";
 import type { MapPoint } from "../lib/api";
 import { MapPanel } from "./EmbeddingMap";
 
@@ -7,7 +8,7 @@ export function MapView(props: { lastQuestion?: string; refreshKey: string; onOp
   const [input, setInput] = useState(lastQuestion ?? "");
   const [question, setQuestion] = useState<string | undefined>(lastQuestion);
   const [topK, setTopK] = useState(4);
-  const [threshold, setThreshold] = useState(0);
+  const [threshold, setThreshold] = useState(MIN_SCORE);
 
   useEffect(() => {
     if (lastQuestion && !question) {

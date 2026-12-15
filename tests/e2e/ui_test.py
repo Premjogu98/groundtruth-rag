@@ -105,6 +105,8 @@ with sync_playwright() as p:
     page.locator("[role=switch]:not([aria-label])").click()
 
     print("stop mid-answer")
+    # a question this vague clears no minimum score; keep every chunk so there is a long answer to stop
+    page.locator("input[type=range]").nth(1).fill("0")
     page.get_by_placeholder("Ask a question").fill("Write a very long, detailed essay about every section of the handbook")
     page.locator("form button", has_text="Ask").click()
     page.get_by_text("Generate the answer").wait_for()
@@ -112,6 +114,7 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Stop").click()
     check("stopped message", lambda: expect(page.get_by_text("Stopped by you.")).to_be_visible())
     check("Ask button back after stop", lambda: expect(page.locator("form button", has_text="Ask")).to_be_visible())
+    page.locator("input[type=range]").nth(1).fill("0.55")
 
     print("upload a file")
     page.locator("input[type=file]:not(.sim *)").set_input_files(
@@ -155,7 +158,10 @@ with sync_playwright() as p:
     check("map card appears after retrieval", lambda: expect(page.get_by_text("Where the question landed")).to_be_visible())
     check("map draws one dot per chunk (10)", lambda: expect(MAP.locator("circle[stroke='white']")).to_have_count(10))
     check("question star + rank labels drawn", lambda: (expect(MAP.locator("polygon")).to_have_count(1), expect(MAP.get_by_text("[1]")).to_be_visible()))
-    check("retrieved chunks are linked to the star", lambda: expect(MAP.locator("line[stroke='#f59e0b']")).to_have_count(4))
+    check("retrieved chunks are linked to the star", lambda: (
+        expect(MAP.locator("line[stroke='#f59e0b']").first).to_be_visible(),  # used
+        expect(MAP.locator("line[stroke='#f59e0b'], line[stroke-dasharray]")).to_have_count(4),  # used + dropped (dashed)
+    ))
     check("answer finishes", lambda: expect(page.get_by_text(re.compile(r"^total "))).to_be_visible())
     page.screenshot(path=f"{OUT}/6-ask-map.png", full_page=True)
 
@@ -185,6 +191,8 @@ with sync_playwright() as p:
     print("phase 4: playground, retrieval")
     tab("Playground")
     sliders = page.locator("input[type=range]")
+    check("min score starts at 0.55, like the Simulation", lambda: expect(sliders.nth(1)).to_have_value("0.55"))
+    set_range(sliders.nth(1), 0)
     check("live retrieval shows 4 of 4", lambda: expect(page.get_by_text("4 of 4 reach the prompt")).to_be_visible())
     page.get_by_role("button", name="Pin as baseline").click()
     set_range(sliders.nth(1), 0.65)

@@ -124,8 +124,10 @@ export function useSimulation() {
       if (d.documentId == null) throw new Error("The backend finished without storing the document.");
       const map = await api.map(undefined, 3);
       update({ running: false, points: map.points });
+      return true;
     } catch (e) {
       update({ running: false, error: e instanceof Error ? e.message : String(e) });
+      return false;
     }
   }, []);
 
@@ -149,7 +151,7 @@ export function useSimulation() {
   /** Re-chunk and re-embed the current document with new settings (it gets a new id). */
   const rechunk = useCallback(
     (s: SimSettings) => {
-      if (!doc?.documentId) return;
+      if (!doc?.documentId) return Promise.resolve(false);
       return ingest(doc.name, `/api/documents/${doc.documentId}/rechunk`, json(chunkBody(s)));
     },
     [ingest, doc?.documentId, doc?.name],
@@ -210,8 +212,10 @@ export function useSimulation() {
             throw new Error(x.message);
         }
       }
+      return true;
     } catch (e) {
       if (!ctrl.signal.aborted) update({ running: false, error: e instanceof Error ? e.message : String(e) });
+      return false;
     }
   }, []);
 

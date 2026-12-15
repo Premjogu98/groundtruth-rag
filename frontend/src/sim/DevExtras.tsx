@@ -12,7 +12,7 @@ import { collectAsk, type SimAnswer, type SimDoc } from "./useSimulation";
 
 /* ------------------------------------------------------------------ shared */
 
-function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", k);

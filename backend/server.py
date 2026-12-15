@@ -129,7 +129,7 @@ class AskRequest(BaseModel):
     top_k: int = Field(config.TOP_K, ge=1, le=20)
     use_rag: bool = True
     temperature: float = Field(config.TEMPERATURE, ge=0, le=2)
-    threshold: float = Field(0.0, ge=0, le=1, description="drop retrieved chunks scoring below this")
+    threshold: float = Field(config.MIN_SCORE, ge=0, le=1, description="drop retrieved chunks scoring below this (0 = keep all)")
     strategy: Literal["vector", "keyword", "hybrid"] = "vector"
     rerank: bool = Field(False, description="re-score the best candidates with a cross-encoder")
     dims: int = Field(config.EMBED_DIM, ge=32, le=config.EMBED_DIM,
@@ -215,7 +215,7 @@ def get_config():
             "overlap": config.CHUNK_OVERLAP,
             "top_k": config.TOP_K,
             "temperature": config.TEMPERATURE,
-            "threshold": 0.0,
+            "threshold": config.MIN_SCORE,
             "system_prompt": SYSTEM_RAG,
         },
         "chunk_modes": list(MODES),
@@ -364,7 +364,7 @@ def ask(req: AskRequest):
 class RetrieveRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     top_k: int = Field(config.TOP_K, ge=1, le=20)
-    threshold: float = Field(0.0, ge=0, le=1)
+    threshold: float = Field(config.MIN_SCORE, ge=0, le=1)
     strategy: Literal["vector", "keyword", "hybrid"] = "vector"
     rerank: bool = False
     dims: int = Field(config.EMBED_DIM, ge=32, le=config.EMBED_DIM)

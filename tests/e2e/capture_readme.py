@@ -86,6 +86,14 @@ with sync_playwright() as p:
     sim.locator(".dev .dev__lab").click()
     page.wait_for_timeout(800)
     page.screenshot(path=f"{IMG}/failure-lab.png")
+    page.keyboard.press("Escape")
+    sim.locator(".lessonsbtn").click()
+    page.locator(".devmodal .lesson__item").nth(2).click()  # chunks that are too big
+    sim.locator(".lesson__goals").wait_for(timeout=120_000)
+    page.wait_for_timeout(2500)
+    page.screenshot(path=f"{IMG}/lesson.png")
+    sim.get_by_role("button", name="Exit lesson").click()  # puts the document's chunking back
+    page.wait_for_timeout(6000)
     browser.close()
 
 # a 256-colour palette from a few frames keeps the GIF small and the colours steady

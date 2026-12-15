@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { AskParams, AskState } from "../hooks/useAsk";
 import type { AppConfig, Hit, Message, Strategy } from "../lib/api";
+import { MIN_SCORE } from "../lib/defaults";
 import { fmtMs, fmtNum, scoreTone } from "../lib/format";
 import { MapPanel } from "./EmbeddingMap";
 import { RankChips, RetrievalSettings, RetrieveExplain, describeStrategy } from "./RetrievalSettings";
@@ -27,7 +28,7 @@ export function AskView({ state, config, docCount, docsKey, onAsk, onStop, onOpe
   const [question, setQuestion] = useState("");
   const [topK, setTopK] = useState(4);
   const [temperature, setTemperature] = useState(0.2);
-  const [threshold, setThreshold] = useState(0);
+  const [threshold, setThreshold] = useState(MIN_SCORE);
   const [strategy, setStrategy] = useState<Strategy>("hybrid");
   const [rerank, setRerank] = useState(false);
   const [useRag, setUseRag] = useState(true);

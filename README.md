@@ -16,6 +16,9 @@ no paid APIs, no black-box frameworks.
 <td width="50%"><img src="docs/images/advanced-search.png" alt="Advanced mode: ranking details with cosine, BM25 and RRF scores"><br><sub><b>Advanced mode</b> · every score behind the ranking, explained in plain English.</sub></td>
 <td width="50%"><img src="docs/images/failure-lab.png" alt="The failure-mode lab with six scenarios"><br><sub><b>Failure lab</b> · six ways RAG breaks, each with a one-click fix.</sub></td>
 </tr>
+<tr>
+<td colspan="2"><img src="docs/images/lesson.png" alt="Lesson 3 of 6: find a chunk size that gets the right chunk into the prompt"><br><sub><b>Guided lessons</b> · six real problems to solve with the controls, each followed by one question.</sub></td>
+</tr>
 </table>
 
 | Piece | What | Where |
@@ -89,7 +92,8 @@ Put your own documents in `./data/`, and they appear in the container at `/data/
 | **Document** | The source text with every chunk colour-highlighted; overlaps are striped. Click a chunk for its offsets and overlap. |
 
 **Min score** (similarity threshold): chunks scoring below it are shown greyed out as *dropped* and never reach the prompt. With these documents, relevant
-chunks score about 0.55–0.70 and off-topic ones about 0.45–0.49, so a threshold around 0.55 stops the model answering from irrelevant text.
+chunks score about 0.55–0.70 and off-topic ones about 0.45–0.49, so every tab, the API and the CLI start at 0.55
+(on the 34 evaluation questions that drops no correct chunk). Set it to 0 to keep everything.
 If nothing clears the bar, the prompt says no context was found and the model should say "I don't know".
 
 Things to try: ask "What is the capital of France?" with min score 0 and then 0.55; open **Compare** and ask a question about the PTO policy;
@@ -138,12 +142,27 @@ where a document travels past five machines and a question travels back. Every n
   The demo folder is separate from `data/samples` so it doesn't change the evaluation set. Uploads accept .txt, .md and .pdf.
 - **Try** an off-topic question such as "What is the capital of France?": no chunk clears the cut-off, the prompt has no context, and the model says it doesn't know.
 - **Source:** `frontend/src/sim/`: `SimView.tsx` (steps and inspector), `world3d.tsx` (the 3D scene), `useSimulation.ts` (streams the real pipelines),
-  `DevPanel.tsx` and `DevExtras.tsx` (Advanced mode), `lab.ts` (failure scenarios), `sim.css`.
+  `DevPanel.tsx` and `DevExtras.tsx` (Advanced mode), `lab.ts` (failure scenarios), `lessons.ts` and `LessonPanel.tsx` (guided lessons), `sim.css`.
 - **Test:** `tests/e2e/sim_test.py` plays the whole walkthrough in a real browser, including the "I don't know" path:
 
 ```bash
 docker run --rm --network host -v "$PWD/tests/e2e:/e2e" -v "$PWD/tests/e2e/screenshots:/out" groundtruth-e2e python /e2e/sim_test.py
 ```
+
+### Guided lessons
+
+**Lessons** (next to the glossary) turns the controls into exercises. Each lesson sets up a real run with a problem, you change
+the settings until the goal is met, then one question checks why it worked. Goals look at what retrieval returned, not at the
+model's wording, so the same settings always give the same result. Your own settings come back when you leave.
+
+| Lesson | Starting problem | What you learn |
+|---|---|---|
+| 1 Search by meaning | find the hotel rule without saying hotel, night or limit | embeddings compare meaning, not words |
+| 2 When meaning is not enough | vector search misses the code MV-683 | when to use keyword or hybrid search |
+| 3 Chunks that are too big | the right 3,000-character chunk scores 0.53 and is dropped | one vector can't describe many topics well |
+| 4 Top-k and reranking | the answer is ranked 2nd and only one chunk is used | raising top-k compared with reranking |
+| 5 Knowing when to stay silent | "What is the capital of France?" still puts 4 chunks in the prompt | choosing a minimum score |
+| 6 Less context, same answer | about 7,300 tokens for a one-sentence answer | sending the smallest context that works |
 
 ### Beginner and Advanced mode
 
@@ -165,7 +184,8 @@ A switch in the header picks how deep the Simulation goes. **Beginner** shows th
 | Grounding check | 11 Answer | each answer sentence marked supported, check this, no citation, or abstained |
 | Run history | 11 Answer | the last 25 runs with their settings and results; apply any of them again |
 
-Tests: `tests/e2e/dev_controls_test.py` (every control) and `tests/e2e/learning_test.py` (the lab and the learning aids).
+Tests: `tests/e2e/dev_controls_test.py` (every control), `tests/e2e/learning_test.py` (the lab and the learning aids) and
+`tests/e2e/lessons_test.py` (solves every lesson).
 
 The images at the top of this README come from the running app. To capture them again:
 

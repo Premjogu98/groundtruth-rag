@@ -30,6 +30,10 @@ ANSWER_RESERVE = 512  # tokens kept free for the answer
 # The UI warns when a prompt goes over this limit.
 PROMPT_LIMIT = NUM_CTX - ANSWER_RESERVE
 TOP_K = 4             # chunks retrieved per question
+# Chunks whose cosine similarity is below this never reach the prompt (0 = keep all). Tuned for
+# nomic-embed-text: on the 34 evaluation questions 0.55 drops no correct chunk, while off-topic
+# questions score about 0.45-0.53. Keep it in step with MIN_SCORE in frontend/src/lib/defaults.ts.
+MIN_SCORE = 0.55
 TEMPERATURE = 0.2     # low = more factual / deterministic answers
 
 # --- API (Phase 2) ---

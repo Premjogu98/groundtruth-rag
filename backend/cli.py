@@ -229,7 +229,7 @@ def main() -> None:
     pa.add_argument("question")
     pa.add_argument("-k", "--top-k", type=int, default=config.TOP_K)
     pa.add_argument("-t", "--temperature", type=float, default=config.TEMPERATURE)
-    pa.add_argument("--min-score", type=float, default=0.0, help="drop retrieved chunks scoring below this (0 = keep all)")
+    pa.add_argument("--min-score", type=float, default=config.MIN_SCORE, help="drop retrieved chunks scoring below this (0 = keep all, default: %(default)s)")
     pa.add_argument("--strategy", choices=retrieval.STRATEGIES, default="vector", help="how to search (default: vector)")
     pa.add_argument("--rerank", action="store_true", help="re-score the best candidates with a cross-encoder")
     pa.add_argument("--no-rag", action="store_true", help="skip retrieval, ask the bare LLM")
